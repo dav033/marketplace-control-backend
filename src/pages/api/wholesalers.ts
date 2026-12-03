@@ -2,6 +2,8 @@ import type { APIRoute } from 'astro';
 import { json } from '../../lib/api-auth';
 import { logCurationEvent } from '../../lib/curation-log';
 import { pool } from '../../lib/db';
+import { inviteWholesaler } from '../../lib/distributor-conversation';
+import { markToContact, unmarkToContact } from '../../lib/distributor-store';
 import { isSerperConfigured } from '../../lib/serper-maps';
 import { parseWholesaleRequest } from '../../lib/wholesale-request';
 import { searchWholesalers } from '../../lib/wholesale-search';
@@ -19,6 +21,16 @@ export const POST: APIRoute = async ({ request }) => {
     if (parsed.action === 'status') {
       const found = await setWholesalerStatus(parsed.id, parsed.status);
       return found ? json({ ok: true }) : json({ ok: false, error: 'Ese mayorista ya no existe.' }, 404);
+    }
+
+    if (parsed.action === 'to_contact') {
+      const done = parsed.value ? await markToContact(parsed.id) : await unmarkToContact(parsed.id);
+      return done ? json({ ok: true }) : json({ ok: false, error: 'No se pudo cambiar: ya hay una conversación o el negocio no existe.' }, 409);
+    }
+
+    if (parsed.action === 'invite') {
+      const result = await inviteWholesaler(parsed.id);
+      return result.ok ? json({ ok: true }) : json({ ok: false, error: result.error }, result.status);
     }
 
     if (!isSerperConfigured()) return json({ ok: false, error: 'La búsqueda en Google Maps no está configurada en el servidor.' }, 503);

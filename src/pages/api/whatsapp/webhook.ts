@@ -7,6 +7,9 @@ import { SERVICE_WINDOW_MS } from '../../../lib/whatsapp-session';
 import { parseSimulationTrigger } from '../../../lib/contract';
 import { startSimulation } from '../../../lib/whatsapp-simulation';
 import { setProviderWhatsappStatus } from '../../../lib/data';
+import { replyToDistributor } from '../../../lib/distributor-conversation';
+import { findLeadByWaId } from '../../../lib/distributor-store';
+import { pool } from '../../../lib/db';
 import { nextStatus, type StatusChange } from '../../../lib/conversation-status';
 import type { ConversationState } from '../../../lib/conversation-runner';
 
@@ -102,6 +105,17 @@ async function handleMessages(messages: InboundMessage[]) {
 
 async function handleMessage(message: InboundMessage) {
   try {
+    // Quien está en la captación de distribuidores sigue su propio guion y su propia tabla.
+    const lead = pool && !parseSimulationTrigger(message.text)
+      ? await findLeadByWaId(message.from).catch((error) => {
+        console.error('no se pudo consultar distribuidores', error instanceof Error ? error.message : error);
+        return undefined;
+      })
+      : undefined;
+    if (lead) return await replyToDistributor(lead, message);
+    // Los botones solo existen en la plantilla de distribuidores.
+    if (message.fromButton) return;
+
     // El control de duplicados va contra la base: Meta reintenta justo cuando algo falla, que es
     // cuando el registro en memoria se habría perdido al reiniciar.
     const conocida = await getConversation(message.from);

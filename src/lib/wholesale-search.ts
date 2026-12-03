@@ -65,7 +65,7 @@ const BALLOON_WORDS = /globo|balloon/;
 const PARTY_WORDS = /fiesta|(?<![a-z])party|festej|pinat|cotillon|cumpleanos|confiter|chucher|golosina/;
 /** Comercio mayorista de surtido general. */
 const CHAIN_WORDS = /(super|hiper) ?mercado|super ?mayorista|grandes almacenes|central de mayoristas|mercado mayorista(?! de)/;
-const NOT_A_GENERAL_CHAIN = /carnes|charcut|alimentos frescos/;
+const NOT_A_GENERAL_CHAIN = /carnes|charcut|frigorifico|alimentos frescos/;
 const MISC_WORDS = /miscelane|quinca|variedad|(?<![a-z])bazar|papeler|(?<![a-z])regalos?(?![a-z])|articulos para el hogar|tienda general/;
 const DECORATOR_LABEL = /profesional de los globos|organizador de eventos|organizacion de eventos|servicio de fiestas|decoradora? de (eventos|fiestas)/;
 const DECORATOR_NAME = /decora\w*.*(globo|fiesta|evento|festej)|(globo|fiesta|evento|festej).*decora/;

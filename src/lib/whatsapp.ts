@@ -46,6 +46,8 @@ export type InboundMessage = {
   /** Marca de tiempo de Meta, en milisegundos. Es la que abre la ventana de 24h. */
   timestampMs: number;
   profileName: string | null;
+  /** La persona tocó un botón de una plantilla en vez de escribir. */
+  fromButton?: boolean;
 };
 
 /**
@@ -66,8 +68,11 @@ export function extractInboundMessages(payload: unknown): InboundMessage[] {
       const list = (value.messages ?? []) as Array<Record<string, unknown>>;
 
       for (const raw of list) {
-        if (raw.type !== 'text') continue;
-        const text = (raw.text as { body?: string } | undefined)?.body?.trim();
+        if (raw.type !== 'text' && raw.type !== 'button') continue;
+        const fromButton = raw.type === 'button';
+        const text = (fromButton
+          ? (raw.button as { text?: string } | undefined)?.text
+          : (raw.text as { body?: string } | undefined)?.body)?.trim();
         const from = typeof raw.from === 'string' ? raw.from : '';
         const messageId = typeof raw.id === 'string' ? raw.id : '';
         if (!text || !from || !messageId) continue;
@@ -82,6 +87,7 @@ export function extractInboundMessages(payload: unknown): InboundMessage[] {
           text,
           timestampMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : Date.now(),
           profileName: profile,
+          ...(fromButton ? { fromButton } : {}),
         });
       }
     }

@@ -45,12 +45,17 @@ export async function saveWholesalers(findings: WholesalerFinding[]): Promise<{ 
 
 export async function listWholesalers(): Promise<Wholesaler[]> {
   const result = await query<Wholesaler>(
-    `SELECT wholesaler_id, display_name, city, categories, phone, website_url, address, maps_url,
-            google_type, rating::float8 AS rating, review_count, signal, signal_reason, status
-     FROM marketplace.wholesalers
-     WHERE segment IS NOT NULL
-     ORDER BY (status = 'interested') DESC,
-              array_position(ARRAY['globos','fiesta','cadena','miscelaneos','decorador'], segment), review_count DESC NULLS LAST, display_name
+    `SELECT w.wholesaler_id, w.display_name, w.city, w.categories, w.phone, w.website_url, w.address, w.maps_url,
+            w.google_type, w.rating::float8 AS rating, w.review_count, w.signal, w.signal_reason, w.status,
+            CASE WHEN l.lead_id IS NULL THEN NULL ELSE jsonb_build_object(
+              'status', l.status, 'invited', l.invited_at IS NOT NULL, 'has_storefront', l.has_storefront,
+              'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents) END AS lead
+     FROM marketplace.wholesalers w
+     LEFT JOIN marketplace.distributor_leads l ON l.wholesaler_id = w.wholesaler_id
+     WHERE w.segment IS NOT NULL
+     ORDER BY (l.status = 'to_contact') DESC NULLS LAST, (w.status = 'interested') DESC,
+              array_position(ARRAY['globos','fiesta','cadena','miscelaneos','decorador'], w.segment),
+              w.review_count DESC NULLS LAST, w.display_name
      LIMIT 3000`,
   );
   return result.rows;

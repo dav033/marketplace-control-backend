@@ -57,7 +57,7 @@ runuser -u "$app_user" -- npm run build
 # El esquema contiene CREATE TABLE IF NOT EXISTS y cambios aditivos idempotentes.
 if command -v psql >/dev/null 2>&1; then
   # El orden importa: los demás archivos cuelgan del esquema que crea schema.sql.
-  for sql_file in schema.sql wholesalers.sql; do
+  for sql_file in schema.sql wholesalers.sql distributors.sql; do
     [[ -f "$release_dir/sql/$sql_file" ]] || continue
     runuser -u postgres -- psql --dbname=marketplace --set ON_ERROR_STOP=1 --file="$release_dir/sql/$sql_file" >/dev/null || fail "no se pudo aplicar sql/$sql_file"
   done

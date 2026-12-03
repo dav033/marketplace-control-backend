@@ -3,7 +3,9 @@ import type { WholesalerStatus } from './contract';
 
 export type WholesaleRequest =
   | { action: 'search'; city: string; categories: string[] }
-  | { action: 'status'; id: string; status: WholesalerStatus };
+  | { action: 'status'; id: string; status: WholesalerStatus }
+  | { action: 'invite'; id: string }
+  | { action: 'to_contact'; id: string; value: boolean };
 
 const STATUSES: readonly string[] = ['new', 'interested', 'discarded'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,6 +19,11 @@ export function parseWholesaleRequest(body: unknown): WholesaleRequest | { error
     const status = String(payload.status ?? '');
     if (!UUID.test(id) || !STATUSES.includes(status)) return { error: 'Mayorista o estado no válido.' };
     return { action: 'status', id, status: status as WholesalerStatus };
+  }
+  if (payload.action === 'invite' || payload.action === 'to_contact') {
+    const id = String(payload.id ?? '');
+    if (!UUID.test(id)) return { error: 'Mayorista no válido.' };
+    return payload.action === 'invite' ? { action: 'invite', id } : { action: 'to_contact', id, value: payload.value !== false };
   }
   if (payload.action !== 'search') return { error: 'Acción desconocida.' };
   const city = String(payload.city ?? '').replace(/\s+/g, ' ').trim();

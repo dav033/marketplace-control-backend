@@ -145,7 +145,19 @@ export type Wholesaler = {
   signal: WholesaleSignal;
   signal_reason: string | null;
   status: WholesalerStatus;
+  /** Captación como distribuidor; `null` si todavía no se ha empezado. */
+  lead: DistributorLead | null;
 };
+
+export type DistributorLead = {
+  status: 'invited' | 'asking' | 'to_contact' | 'declined';
+  invited: boolean;
+  has_storefront: string | null;
+  sells_sempertex: string | null;
+  has_documents: string | null;
+};
+
+export type DistributorOutreach = { message: string; templateApproved: boolean };
 
 export type WholesaleCatalog = {
   cities: string[];
