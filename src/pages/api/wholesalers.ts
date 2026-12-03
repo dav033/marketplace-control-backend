@@ -29,7 +29,7 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     if (parsed.action === 'invite') {
-      const result = await inviteWholesaler(parsed.id);
+      const result = await inviteWholesaler(parsed.id, parsed.kind, parsed.values);
       return result.ok ? json({ ok: true }) : json({ ok: false, error: result.error }, result.status);
     }
 

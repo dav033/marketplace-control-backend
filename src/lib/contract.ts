@@ -158,7 +158,9 @@ export type DistributorLead = {
   email: string | null;
 };
 
-export type DistributorOutreach = { message: string; templateApproved: boolean };
+/** Presentación con huecos {{1}} nombre, {{2}} negocio y {{3}} detalle. */
+export type DistributorIntro = { message: string; approved: boolean };
+export type DistributorOutreach = { tienda: DistributorIntro; distribuidor: DistributorIntro };
 
 export type WholesaleCatalog = {
   cities: string[];

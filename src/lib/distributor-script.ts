@@ -1,42 +1,11 @@
+import { ABOUT_URL } from './distributor-intro.ts';
+
 /**
- * Guion para captar distribuidores Sempertex en Venezuela: presentación, tres preguntas de sondeo,
+ * Qué se contesta después de la presentación (`distributor-intro.ts`): tres preguntas de sondeo,
  * correo y cierre en «por contactar». El formulario todavía no existe; se enviará cuando se tenga.
  *
  * Es determinista a propósito: son preguntas de sí o no, y así nada se promete ni se inventa.
  */
-
-export const ABOUT_URL = 'https://sempertex.com/pages/nuestra-empresa';
-
-const INTRO = `🎈 *Una marca global llega a Venezuela*
-
-Hola, somos Sempertex SAS de Colombia, la única empresa fabricante de globos de látex natural en Colombia, con presencia en más de 70 países. Nos hemos consolidado como una de las marcas más reconocidas del mundo en decoración y celebración, gracias a nuestra innovación, calidad certificada y amplio portafolio de productos.
-
-💜 Hoy queremos conectar con empresas y emprendedores venezolanos que busquen un aliado estratégico para hacer crecer su negocio y ser DISTRIBUIDORES de una marca líder a nivel nacional e internacional.
-
-📩 Nos encantaría conocerte y contarte cómo podemos crecer juntos.
-
-¿Nos permite continuar por este medio con la información?`;
-
-/** La plantilla tal como se registra en Meta. */
-export const DISTRIBUTOR_TEMPLATE = {
-  name: 'sempertex_distribuidor_venezuela',
-  language: 'es',
-  category: 'MARKETING',
-  components: [
-    { type: 'BODY', text: INTRO },
-    {
-      type: 'BUTTONS',
-      buttons: [
-        { type: 'QUICK_REPLY', text: 'Sí, continuar' },
-        { type: 'QUICK_REPLY', text: 'No, gracias' },
-        { type: 'URL', text: 'Quiénes somos', url: ABOUT_URL },
-      ],
-    },
-  ],
-} as const;
-
-/** El mismo mensaje para escribirlo a mano desde WhatsApp, con el enlace en el texto. */
-export const MANUAL_INTRO = `${INTRO}\n\nQuiénes somos: ${ABOUT_URL}`;
 
 export const QUESTIONS = [
   { field: 'has_storefront', text: '¿Tiene un negocio abierto al público? (Sí / No)' },
