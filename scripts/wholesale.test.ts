@@ -9,7 +9,10 @@ assert.equal(wholesaleSignal('Oferta Party Centro', ['Mayorista']).signal, 'prob
 assert.equal(wholesaleSignal('PeluchesAlMayor.com.ve Regalos al Mayor y detal', ['Tienda de globos']).signal, 'probable');
 assert.equal(wholesaleSignal('Distribuidora R.P.P., C.A.', ['Comercio']).reason, 'Su nombre dice «distribuidora»');
 assert.equal(wholesaleSignal('Coloplas', ['Proveedor de productos de limpieza']).signal, 'probable');
-assert.equal(wholesaleSignal('Party King', ['Tienda de artículos de fiesta']).signal, 'unknown');
+assert.equal(wholesaleSignal('Party King', ['Tienda de artículos de fiesta', 'Proveedor de piñatas']).signal, 'unknown');
+assert.equal(wholesaleSignal('Piñateria My Holly', ['Servicio de fiestas infantiles', 'Proveedor de piñatas']).signal, 'unknown');
+assert.equal(wholesaleSignal('Naguaplast, C.A.', ['Tienda de artículos de hostelería', 'Mayorista']).signal, 'probable');
+assert.equal(wholesaleSignal('Envases Caracas', ['Proveedor de plástico']).signal, 'probable');
 // "mayor" suelto no basta: es un adjetivo o el nombre de una calle.
 assert.equal(wholesaleSignal('Panadería Plaza Mayor', ['Panadería']).signal, 'unknown');
 assert.equal(wholesaleSignal('Importadísima Boutique', ['Tienda de ropa']).signal, 'unknown');
@@ -30,12 +33,14 @@ const result = await searchWholesalers(
   async (query, country) => {
     assert.equal(country, 've');
     asked.push(query);
-    return asked.length === 2 ? undefined : [party, { cid: '2', title: 'Fiestas Madrid', address: 'Madrid, España' }];
+    const wholesaler = { ...party, cid: '3', title: 'Distribuidora Fiesta' };
+    return asked.length === 2 ? undefined : [party, wholesaler, { cid: '2', title: 'Distribuidora Madrid', address: 'Madrid, España' }];
   },
 );
 assert.equal(asked.length, 4);
 assert.ok(asked.every(query => query.endsWith(' Caracas Venezuela')));
-assert.deepEqual(result.findings.map(item => item.name), ['Party King']);
+// La tienda sin señal (Party King) no se trae.
+assert.deepEqual(result.findings.map(item => item.name), ['Distribuidora Fiesta']);
 assert.deepEqual(result.findings[0].categories, ['Globos y artículos de fiesta', 'Decoración y papelería']);
 assert.deepEqual([result.queries, result.failedQueries, result.credits], [4, 1, 9]);
 

@@ -46,7 +46,8 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
     `SELECT wholesaler_id, display_name, city, categories, phone, website_url, address, maps_url,
             google_type, rating::float8 AS rating, review_count, signal, signal_reason, status
      FROM marketplace.wholesalers
-     ORDER BY (status = 'interested') DESC, (signal = 'probable') DESC, review_count DESC NULLS LAST, display_name
+     WHERE signal = 'probable'
+     ORDER BY (status = 'interested') DESC, review_count DESC NULLS LAST, display_name
      LIMIT 3000`,
   );
   return result.rows;

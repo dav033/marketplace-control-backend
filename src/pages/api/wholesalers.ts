@@ -31,7 +31,6 @@ export const POST: APIRoute = async ({ request }) => {
       const saved = await saveWholesalers(result.findings);
       const summary = {
         found: result.findings.length,
-        probable: result.findings.filter(item => item.signal === 'probable').length,
         added: saved.added,
         updated: saved.updated,
         queries: result.queries,

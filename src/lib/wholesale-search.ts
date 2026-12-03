@@ -34,13 +34,19 @@ function fold(value: string): string {
   return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
+/** Rótulos que dicen venta al por mayor sin ambigüedad. */
+const EXPLICIT_LABEL = /(?<![a-z])(al por mayor|mayorist\w*|mayoreo|distribuidor\w*|importador\w*)(?![a-z])/;
+/** Un negocio que Google pone ante todo como tienda o servicio al público. */
+const RETAIL_PRIMARY_LABEL = /^(tienda|jugueteria|pasteleria|panaderia|servicio de fiestas)/;
+
 /**
  * ¿Hay indicio de que vende al por mayor? Sale del rótulo de Google o del propio nombre; no es una
- * verificación, y por eso lo que no lo tiene queda "sin señal" en vez de descartarse: muchos
- * mayoristas venezolanos figuran como "Comercio".
+ * verificación. A una tienda al detal Google le cuelga rótulos secundarios como "Proveedor de
+ * piñatas", así que en ellas solo cuenta un rótulo explícito o lo que diga el nombre.
  */
 export function wholesaleSignal(name: string, types: string[]): { signal: WholesaleSignal; reason: string | null } {
-  const byType = types.find(type => WHOLESALE_WORDS.test(fold(type)));
+  const retail = RETAIL_PRIMARY_LABEL.test(fold(types[0] ?? ''));
+  const byType = types.find(type => (retail ? EXPLICIT_LABEL : WHOLESALE_WORDS).test(fold(type)));
   if (byType) return { signal: 'probable', reason: `Google lo clasifica como «${byType}»` };
   const word = WHOLESALE_WORDS.exec(fold(name))?.[1];
   if (word) return { signal: 'probable', reason: `Su nombre dice «${word}»` };
@@ -94,7 +100,8 @@ export async function searchWholesalers(
       if (!places) { failedQueries += 1; return; }
       for (const place of places) {
         const finding = toFinding(place, input.city, slice[index].category);
-        if (!finding) continue;
+        // Solo potenciales mayoristas: el resto ni se guarda ni se cuenta.
+        if (!finding || finding.signal !== 'probable') continue;
         const seen = byId.get(finding.placeId);
         if (!seen) byId.set(finding.placeId, finding);
         else if (!seen.categories.includes(slice[index].category)) seen.categories.push(slice[index].category);
