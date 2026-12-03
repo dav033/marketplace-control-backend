@@ -11,7 +11,9 @@ export function venezuelanMobile(phone: string | null): string | null {
 
 export async function findLeadByWaId(waId: string): Promise<Lead | undefined> {
   const result = await query<Lead>(
-    'SELECT lead_id, wa_id, status, step, retries FROM marketplace.distributor_leads WHERE wa_id = $1',
+    // Una prueba solo retiene el número un día: después vuelve a atenderlo quien lo atendía.
+    `SELECT lead_id, wa_id, status, step, retries FROM marketplace.distributor_leads
+     WHERE wa_id = $1 AND NOT (is_test AND invited_at < now() - interval '24 hours')`,
     [waId],
   );
   return result.rows[0];
@@ -90,6 +92,18 @@ export async function reserveInvitation(wholesalerId: string, waId: string, mess
      FROM marketplace.wholesalers WHERE wholesaler_id = $1
      ON CONFLICT DO NOTHING RETURNING lead_id`,
     [wholesalerId, waId, message],
+  );
+  return result.rows[0]?.lead_id;
+}
+
+/** Envío de prueba al teléfono de alguien del equipo: sin negocio detrás y repetible. */
+export async function reserveTestInvitation(waId: string, business: string, city: string, message: string): Promise<string | undefined> {
+  await query('DELETE FROM marketplace.distributor_leads WHERE wa_id = $1 AND is_test', [waId]);
+  const result = await query<{ lead_id: string }>(
+    `INSERT INTO marketplace.distributor_leads (wa_id, business_name, city, status, invited_at, is_test, transcript)
+     VALUES ($1, $2, $3, 'invited', now(), true, jsonb_build_array(jsonb_build_object('from', 'us', 'text', $4::text, 'at', now())))
+     ON CONFLICT DO NOTHING RETURNING lead_id`,
+    [waId, `PRUEBA · ${business}`, city, message],
   );
   return result.rows[0]?.lead_id;
 }

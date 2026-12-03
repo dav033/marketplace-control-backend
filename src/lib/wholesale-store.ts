@@ -1,5 +1,6 @@
 import { query } from './db';
 import type { Wholesaler, WholesalerStatus } from './contract';
+import { suggestIntro } from './distributor-intro';
 import type { WholesalerFinding } from './wholesale-search';
 
 /**
@@ -44,8 +45,8 @@ export async function saveWholesalers(findings: WholesalerFinding[]): Promise<{ 
 }
 
 export async function listWholesalers(): Promise<Wholesaler[]> {
-  const result = await query<Wholesaler>(
-    `SELECT w.wholesaler_id, w.display_name, w.city, w.categories, w.phone, w.website_url, w.address, w.maps_url,
+  const result = await query<Omit<Wholesaler, 'intro'> & { segment: string }>(
+    `SELECT w.segment, w.wholesaler_id, w.display_name, w.city, w.categories, w.phone, w.website_url, w.address, w.maps_url,
             w.google_type, w.rating::float8 AS rating, w.review_count, w.signal, w.signal_reason, w.status,
             CASE WHEN l.lead_id IS NULL THEN NULL ELSE jsonb_build_object(
               'status', l.status, 'invited', l.invited_at IS NOT NULL, 'has_storefront', l.has_storefront,
@@ -58,7 +59,7 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
               w.review_count DESC NULLS LAST, w.display_name
      LIMIT 3000`,
   );
-  return result.rows;
+  return result.rows.map(({ segment, ...row }) => ({ ...row, intro: suggestIntro({ display_name: row.display_name, segment }) }));
 }
 
 export async function setWholesalerStatus(id: string, status: WholesalerStatus): Promise<boolean> {

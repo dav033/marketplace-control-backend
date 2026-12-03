@@ -147,6 +147,8 @@ export type Wholesaler = {
   status: WholesalerStatus;
   /** Captación como distribuidor; `null` si todavía no se ha empezado. */
   lead: DistributorLead | null;
+  /** Con qué datos saldría la presentación; el operador los revisa. */
+  intro: { kind: 'tienda' | 'distribuidor'; business: string; detail: string };
 };
 
 export type DistributorLead = {
@@ -158,9 +160,9 @@ export type DistributorLead = {
   email: string | null;
 };
 
-/** Presentación con huecos {{1}} nombre, {{2}} negocio y {{3}} detalle. */
+/** Presentación con huecos: {{1}} negocio y {{2}} lo que trabaja (tienda) o su ciudad (distribuidor). */
 export type DistributorIntro = { message: string; approved: boolean };
-export type DistributorOutreach = { tienda: DistributorIntro; distribuidor: DistributorIntro };
+export type DistributorOutreach = { tienda: DistributorIntro; distribuidor: DistributorIntro; dailyLimit: number; remaining: number };
 
 export type WholesaleCatalog = {
   cities: string[];

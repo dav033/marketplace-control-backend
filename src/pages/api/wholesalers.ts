@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { json } from '../../lib/api-auth';
 import { logCurationEvent } from '../../lib/curation-log';
 import { pool } from '../../lib/db';
-import { inviteWholesaler } from '../../lib/distributor-conversation';
+import { inviteBatch } from '../../lib/distributor-conversation';
 import { markToContact, unmarkToContact } from '../../lib/distributor-store';
 import { isSerperConfigured } from '../../lib/serper-maps';
 import { parseWholesaleRequest } from '../../lib/wholesale-request';
@@ -29,8 +29,8 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     if (parsed.action === 'invite') {
-      const result = await inviteWholesaler(parsed.id, parsed.kind, parsed.values);
-      return result.ok ? json({ ok: true }) : json({ ok: false, error: result.error }, result.status);
+      const result = await inviteBatch(parsed.items, parsed.testNumber);
+      return result.ok ? json(result) : json({ ok: false, error: result.error }, result.status);
     }
 
     if (!isSerperConfigured()) return json({ ok: false, error: 'La búsqueda en Google Maps no está configurada en el servidor.' }, 503);

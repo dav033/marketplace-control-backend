@@ -1,7 +1,7 @@
 // Captación de distribuidores: qué cuenta como sí o no y cómo avanza el guion hasta «por contactar».
 import assert from 'node:assert/strict';
 import { ASK_EMAIL, CLOSING, EMAIL_SAVED, GOODBYE, QUESTIONS, distributorTurn, findEmail, parseYesNo, type LeadProgress } from '../src/lib/distributor-script.ts';
-import { INTROS, introParameters, templateDefinition } from '../src/lib/distributor-intro.ts';
+import { INTROS, introParameters, shortBusinessName, suggestIntro, templateDefinition } from '../src/lib/distributor-intro.ts';
 import { venezuelanMobile } from '../src/lib/distributor-store.ts';
 import { extractInboundMessages, fillTemplate } from '../src/lib/whatsapp.ts';
 import { parseWholesaleRequest } from '../src/lib/wholesale-request.ts';
@@ -19,12 +19,17 @@ assert.equal(parseYesNo('Siempre a la orden'), null);
 for (const kind of ['tienda', 'distribuidor'] as const) {
   const { components } = templateDefinition(kind);
   assert.ok(components[0].text?.includes('Soy Jurleydis, de Sempertex SAS de Colombia'));
-  assert.deepEqual(components[0].text?.match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}']);
+  assert.ok(!components[0].text?.includes('abastece'));
+  assert.deepEqual(components[0].text?.match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}']);
 }
-assert.equal(
-  fillTemplate(INTROS.tienda.body, introParameters({ name: 'Ana', business: 'Fiesta Express', detail: 'globos para eventos' })).split(' ¿')[0],
-  'Hola, Ana. Soy Jurleydis, de Sempertex SAS de Colombia 🎈. Vi que en Fiesta Express trabajan globos para eventos.',
-);
+const values = { business: 'Fiesta Express', detail: 'artículos para fiestas', city: 'Valencia' };
+assert.ok(fillTemplate(INTROS.tienda.body, introParameters('tienda', values)).includes('Vi que en Fiesta Express trabajan artículos para fiestas.'));
+assert.ok(fillTemplate(INTROS.distribuidor.body, introParameters('distribuidor', values)).includes('Vi a Fiesta Express en Valencia.'));
+assert.equal(shortBusinessName('Nora Import Caracas - Distribuidora de artículos desechables'), 'Nora Import Caracas');
+assert.equal(shortBusinessName('Papelería en Maracay | La Real, C.A.'), 'Papelería en Maracay');
+assert.equal(shortBusinessName('e-LuxPro'), 'e-LuxPro');
+assert.deepEqual(suggestIntro({ display_name: 'VLC Decoraciones', segment: 'decorador' }), { kind: 'tienda', business: 'VLC Decoraciones', detail: 'decoración para fiestas y eventos' });
+assert.equal(suggestIntro({ display_name: 'Makro', segment: 'cadena' }).kind, 'distribuidor');
 assert.equal(parseYesNo('Sí, me interesa'), 'si');
 
 let lead: LeadProgress = { status: 'invited', step: 0, retries: 0 };
@@ -61,13 +66,14 @@ const payload = { entry: [{ changes: [{ value: { messages: [{ type: 'button', fr
 assert.deepEqual(extractInboundMessages(payload).map((m) => [m.text, m.fromButton]), [['Sí, continuar', true]]);
 
 const id = '3f1c2b4a-1111-2222-3333-444455556666';
-assert.deepEqual(
-  parseWholesaleRequest({ action: 'invite', id, kind: 'tienda', name: ' Ana ', business: 'Fiesta  Express', detail: 'globos\npara eventos.' }),
-  { action: 'invite', id, kind: 'tienda', values: { name: 'Ana', business: 'Fiesta Express', detail: 'globos para eventos' } },
-);
-assert.ok('error' in parseWholesaleRequest({ action: 'invite', id }));
-assert.ok('error' in parseWholesaleRequest({ action: 'invite', id, kind: 'tienda', name: 'Ana', business: 'X Y', detail: '' }));
+const item = { id, kind: 'tienda', business: 'Fiesta  Express', detail: 'globos\npara eventos.' };
+assert.deepEqual(parseWholesaleRequest({ action: 'invite', confirm: true, items: [item], testNumber: ' 3001234567 ' }),
+  { action: 'invite', items: [{ id, kind: 'tienda', business: 'Fiesta Express', detail: 'globos para eventos' }], testNumber: '3001234567' });
+assert.ok('error' in parseWholesaleRequest({ action: 'invite', items: [item] }));
+assert.ok('error' in parseWholesaleRequest({ action: 'invite', confirm: true, items: Array(6).fill(item) }));
+assert.ok('error' in parseWholesaleRequest({ action: 'invite', confirm: true, items: [{ ...item, detail: '' }] }));
+assert.ok(!('error' in parseWholesaleRequest({ action: 'invite', confirm: true, items: [{ ...item, kind: 'distribuidor', detail: '' }] })));
 assert.deepEqual(parseWholesaleRequest({ action: 'to_contact', id, value: false }), { action: 'to_contact', id, value: false });
-assert.ok('error' in parseWholesaleRequest({ action: 'invite', id: 'x', kind: 'tienda' }));
+assert.ok('error' in parseWholesaleRequest({ action: 'invite', confirm: true, items: [{ ...item, id: 'x' }] }));
 
 console.log('distributor tests passed');

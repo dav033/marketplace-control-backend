@@ -2,21 +2,21 @@ import { INTROS, introParameters, manualBody, type IntroKind, type IntroValues }
 import { GOODBYE, distributorTurn } from './distributor-script';
 import type { DistributorOutreach } from './contract';
 import {
-  applyTurn, claimInbound, invitationsInLastDay, releaseInvitation, reserveInvitation, venezuelanMobile, type Lead,
+  applyTurn, claimInbound, invitationsInLastDay, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
 } from './distributor-store';
 import { query } from './db';
 import { isOptOut } from './registration-chat';
-import { fillTemplate, getTemplateInfo, isWhatsappConfigured, markAsRead, sendTemplate, sendText } from './whatsapp';
+import { fillTemplate, getTemplateInfo, isWhatsappConfigured, markAsRead, normalizeTestNumber, sendTemplate, sendText } from './whatsapp';
 import { isSuppressed, suppress } from './whatsapp-store';
 
 const env = (name: string) => import.meta.env?.[name as keyof ImportMetaEnv] ?? process.env[name];
-const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 20);
+const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
 
 /** Las dos presentaciones y si Meta ya deja enviarlas. */
 export async function distributorOutreach(): Promise<DistributorOutreach> {
   const intro = async (kind: IntroKind) => ({ message: manualBody(kind), approved: Boolean(await getTemplateInfo(INTROS[kind].template)) });
-  const [tienda, distribuidor] = await Promise.all([intro('tienda'), intro('distribuidor')]);
-  return { tienda, distribuidor };
+  const [tienda, distribuidor, used] = await Promise.all([intro('tienda'), intro('distribuidor'), invitationsInLastDay()]);
+  return { tienda, distribuidor, dailyLimit: dailyLimit(), remaining: Math.max(0, dailyLimit() - used) };
 }
 
 /** Responde a un contacto de distribución. Nunca pasa por el agente de registro de proveedores. */
@@ -36,32 +36,52 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   await sendText(lead.wa_id, turn.reply, { exact: true });
 }
 
-export type InviteResult = { ok: true } | { ok: false; status: number; error: string };
+export type InviteItem = { id: string; kind: IntroKind; business: string; detail: string };
+export type InviteOutcome = { id: string; ok: boolean; error?: string };
+export type InviteBatch = { ok: true; sent: number; results: InviteOutcome[]; limitReached: boolean } | { ok: false; status: number; error: string };
 
-/** Envía la plantilla de presentación a un negocio, uno a uno y por decisión del operador. */
-export async function inviteWholesaler(wholesalerId: string, kind: IntroKind, values: IntroValues): Promise<InviteResult> {
-  const fail = (status: number, error: string): InviteResult => ({ ok: false, status, error });
-  if (!isWhatsappConfigured()) return fail(503, 'WhatsApp no está configurado en el servidor.');
+/**
+ * Envía la presentación a los negocios que el operador revisó, como el envío de proveedores. Con
+ * `testNumber`, solo sale el primero y a ese teléfono, para probar el recorrido sin tocar a nadie.
+ */
+export async function inviteBatch(items: InviteItem[], testNumber?: string): Promise<InviteBatch> {
+  if (!isWhatsappConfigured()) return { ok: false, status: 503, error: 'WhatsApp no está configurado en el servidor.' };
+  const test = testNumber ? normalizeTestNumber(testNumber) : undefined;
+  if (testNumber && !test) return { ok: false, status: 400, error: 'El número de prueba no es válido.' };
 
-  const found = await query<{ phone: string | null }>('SELECT phone FROM marketplace.wholesalers WHERE wholesaler_id = $1', [wholesalerId]);
-  if (!found.rows[0]) return fail(404, 'Ese negocio ya no existe.');
-  const waId = venezuelanMobile(found.rows[0].phone);
-  if (!waId) return fail(400, 'Ese negocio no tiene un móvil venezolano.');
-  if (await isSuppressed(waId)) return fail(409, 'Ese número pidió que no le escribamos.');
+  const results: InviteOutcome[] = [];
+  let limitReached = false;
+  for (const item of test ? items.slice(0, 1) : items) {
+    if (await invitationsInLastDay() >= dailyLimit()) { limitReached = true; break; }
+    const error = await inviteOne(item, test ?? undefined);
+    results.push(error ? { id: item.id, ok: false, error } : { id: item.id, ok: true });
+  }
+  return { ok: true, sent: results.filter(result => result.ok).length, results, limitReached };
+}
 
-  const template = await getTemplateInfo(INTROS[kind].template);
-  if (!template) return fail(409, 'Meta todavía no ha aprobado la plantilla.');
-  if (await invitationsInLastDay() >= dailyLimit()) return fail(429, `Ya se enviaron ${dailyLimit()} presentaciones en las últimas 24 horas.`);
+/** Devuelve por qué no salió, o nada si salió. */
+async function inviteOne(item: InviteItem, testNumber?: string): Promise<string | undefined> {
+  const found = await query<{ phone: string | null; city: string }>('SELECT phone, city FROM marketplace.wholesalers WHERE wholesaler_id = $1', [item.id]);
+  const row = found.rows[0];
+  if (!row) return 'Ese negocio ya no existe.';
+  const waId = testNumber ?? venezuelanMobile(row.phone);
+  if (!waId) return 'No tiene un móvil venezolano.';
+  if (await isSuppressed(waId)) return 'Ese número pidió que no le escribamos.';
+  const template = await getTemplateInfo(INTROS[item.kind].template);
+  if (!template) return 'Meta todavía no ha aprobado la plantilla.';
 
-  const parameters = introParameters(values);
-  const leadId = await reserveInvitation(wholesalerId, waId, fillTemplate(INTROS[kind].body, parameters));
-  if (!leadId) return fail(409, 'Ese negocio o ese número ya está registrado.');
+  const parameters = introParameters(item.kind, { business: item.business, detail: item.detail, city: row.city });
+  const message = fillTemplate(INTROS[item.kind].body, parameters);
+  const leadId = testNumber
+    ? await reserveTestInvitation(waId, item.business, row.city, message)
+    : await reserveInvitation(item.id, waId, message);
+  if (!leadId) return 'Ese negocio o ese número ya está registrado.';
   try {
-    await sendTemplate(waId, INTROS[kind].template, template.language, parameters);
+    await sendTemplate(waId, INTROS[item.kind].template, template.language, parameters, { exact: Boolean(testNumber) });
   } catch (error) {
     await releaseInvitation(leadId);
     console.error('distributor invitation failed', error instanceof Error ? error.message : error);
-    return fail(502, 'WhatsApp no aceptó el envío.');
+    return 'WhatsApp no aceptó el envío.';
   }
-  return { ok: true };
+  return undefined;
 }

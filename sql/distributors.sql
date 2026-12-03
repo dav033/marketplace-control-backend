@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS marketplace.distributor_leads (
 );
 
 ALTER TABLE marketplace.distributor_leads ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE marketplace.distributor_leads ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false;
 
 DO $$
 BEGIN
