@@ -58,7 +58,7 @@ Primer lote importado desde `C:\Users\davidt\Downloads\omnisend-playground\leads
 
 - `/proveedores`: candidatos, búsqueda, estados e importación estricta del TSV de 20 columnas de curaduría (incluye reputación multiplataforma y categorías adicionales).
 - `/proveedores/:id`: evidencia y siguiente acción.
-- `/mayoristas`: posibles mayoristas de Venezuela desde Google Maps vía Serper (6 créditos por categoría y ciudad). Viven en `marketplace.wholesalers` (`sql/wholesalers.sql`), fuera de campañas, mensajes y resumen; las categorías están en `src/lib/wholesale-catalog.ts`.
+- `/mayoristas`: quién puede vender globos en Venezuela, desde Google Maps vía Serper (6 créditos por categoría y ciudad). Se guardan los mayoristas de globos, fiesta, misceláneos y cadenas de surtido general, y los decoradores y agencias de festejos. Viven en `marketplace.wholesalers` (`sql/wholesalers.sql`), fuera de campañas, mensajes y resumen; las categorías están en `src/lib/wholesale-catalog.ts`.
 - `/t/:token`: registra clic con token opaco y envía al formulario.
 - `/registro/:token`: formulario público con consentimiento separado.
 - `/formularios`: bandeja de respuestas para revisión humana.

@@ -23,6 +23,23 @@ CREATE TABLE IF NOT EXISTS marketplace.wholesalers (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Solo se listan los que pueden vender globos; `segment` dice por qué.
+ALTER TABLE marketplace.wholesalers
+  ADD COLUMN IF NOT EXISTS segment text CHECK (segment IN ('globos','fiesta','cadena','miscelaneos','decorador'));
+
+-- Clasifica los mayoristas guardados antes de existir la columna (regla de `balloonSegment`). Los
+-- decoradores ya guardados se clasifican cuando una búsqueda los vuelve a encontrar.
+UPDATE marketplace.wholesalers SET segment = CASE
+    WHEN concat_ws(' | ', display_name, google_type, signal_reason) ~* '(globo|balloon)' THEN 'globos'
+    WHEN concat_ws(' | ', display_name, google_type, signal_reason)
+      ~* '(fiesta|\yparty|festej|pi[ñn]at|cotill[oó]n|cumplea[ñn]os|confiter|chucher|golosina)' THEN 'fiesta'
+    WHEN concat_ws(' | ', display_name, google_type, signal_reason)
+      ~* '((super|hiper) ?mercado|super ?mayorista|grandes almacenes|central de mayoristas)' THEN 'cadena'
+    WHEN concat_ws(' | ', display_name, google_type, signal_reason)
+      ~* '(miscel[aá]ne|quinca|variedad|\ybazar|papeler|\yregalos?\y|art[ií]culos para el hogar)' THEN 'miscelaneos'
+  END
+WHERE segment IS NULL AND signal = 'probable';
+
 -- El despliegue aplica este archivo como `postgres`: sin cambiar el dueño, la aplicación no podría
 -- leer la tabla recién creada.
 DO $$
