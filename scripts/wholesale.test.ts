@@ -69,7 +69,9 @@ assert.deepEqual((await only(['Globos al mayor', 'Decoradores']))[0].categories,
 
 assert.deepEqual(parseWholesaleRequest({ action: 'search', city: ' Puerto  Ordaz ', categories: ['Globos al mayor', 'Inventada'] }),
   { action: 'search', city: 'Puerto Ordaz', categories: ['Globos al mayor'] });
-assert.ok('error' in parseWholesaleRequest({ action: 'search', city: 'Caracas', categories: [] }));
+assert.deepEqual(parseWholesaleRequest({ action: 'search', city: 'Caracas', categories: [] }), { error: 'Elige al menos una categoría.' });
+assert.deepEqual(parseWholesaleRequest({ action: 'search', city: 'Caracas', categories: ['Desechables y empaques'] }),
+  { error: 'Las categorías cambiaron. Recarga la página y vuelve a buscar.' });
 assert.ok('error' in parseWholesaleRequest({ action: 'search', city: 'x" OR 1', categories: ['Globos al mayor'] }));
 assert.ok('error' in parseWholesaleRequest({ action: 'status', id: 'abc', status: 'discarded' }));
 assert.ok('error' in parseWholesaleRequest(null));

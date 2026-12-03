@@ -30,6 +30,9 @@ export function parseWholesaleRequest(body: unknown): WholesaleRequest | { error
   if (!CITY.test(city)) return { error: 'Escribe una ciudad de Venezuela.' };
   const wanted = Array.isArray(payload.categories) ? payload.categories : [];
   const categories = WHOLESALE_CATEGORIES.map(category => category.name).filter(name => wanted.includes(name));
-  if (!categories.length) return { error: 'Elige al menos una categoría.' };
+  if (!categories.length) {
+    // Lo marcado no está en el catálogo: la página se abrió antes de que cambiaran las categorías.
+    return { error: wanted.length ? 'Las categorías cambiaron. Recarga la página y vuelve a buscar.' : 'Elige al menos una categoría.' };
+  }
   return { action: 'search', city, categories };
 }
