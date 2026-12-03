@@ -1,6 +1,6 @@
 // Captación de distribuidores: qué cuenta como sí o no y cómo avanza el guion hasta «por contactar».
 import assert from 'node:assert/strict';
-import { CLOSING, DISTRIBUTOR_TEMPLATE, GOODBYE, QUESTIONS, distributorTurn, parseYesNo, type LeadProgress } from '../src/lib/distributor-script.ts';
+import { ASK_EMAIL, CLOSING, DISTRIBUTOR_TEMPLATE, EMAIL_SAVED, GOODBYE, QUESTIONS, distributorTurn, findEmail, parseYesNo, type LeadProgress } from '../src/lib/distributor-script.ts';
 import { venezuelanMobile } from '../src/lib/distributor-store.ts';
 import { extractInboundMessages } from '../src/lib/whatsapp.ts';
 import { parseWholesaleRequest } from '../src/lib/wholesale-request.ts';
@@ -23,9 +23,19 @@ assert.equal(say('Sí, continuar').reply, QUESTIONS[0].text);
 assert.deepEqual(say('si').answer, { field: 'has_storefront', value: 'si' });
 assert.ok(say('depende').reply?.startsWith('Para continuar'));
 assert.deepEqual(say('vendo otras marcas por ahora').answer, { field: 'sells_sempertex', value: 'vendo otras marcas por ahora' });
-const last = say('no');
-assert.deepEqual([last.status, last.reply, last.answer?.field], ['to_contact', CLOSING, 'has_documents']);
+const documents = say('no');
+assert.deepEqual([documents.status, documents.reply, documents.answer?.field], ['asking', ASK_EMAIL, 'has_documents']);
+assert.ok(say('mi correo es ventas arroba empresa').reply?.startsWith('No logramos leer'));
+const last = say('Claro: Ventas@Empresa.com.ve.');
+assert.deepEqual([last.status, last.reply, last.answer], ['to_contact', CLOSING, { field: 'email', value: 'ventas@empresa.com.ve' }]);
 assert.equal(say('gracias').reply, null);
+assert.equal(say('mejor a compras@empresa.com').reply, EMAIL_SAVED);
+
+// Sin correo no se insiste más de la cuenta y el contacto no se pierde.
+const emailStep: LeadProgress = { status: 'asking', step: QUESTIONS.length, retries: 0 };
+assert.deepEqual([distributorTurn(emailStep, 'no tengo').status, distributorTurn({ ...emailStep, retries: 1 }, 'luego').status], ['to_contact', 'to_contact']);
+assert.equal(findEmail('sin correo @tienda'), null);
+assert.ok(DISTRIBUTOR_TEMPLATE.components[0].text.includes('Sempertex SAS de Colombia'));
 
 const invited: LeadProgress = { status: 'invited', step: 0, retries: 0 };
 assert.deepEqual([distributorTurn(invited, 'No, gracias').status, distributorTurn(invited, 'No, gracias').reply], ['declined', GOODBYE]);

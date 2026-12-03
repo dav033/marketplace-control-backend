@@ -36,6 +36,7 @@ export async function applyTurn(leadId: string, turn: Turn): Promise<void> {
        has_storefront = CASE WHEN $5 = 'has_storefront' THEN $6 ELSE has_storefront END,
        sells_sempertex = CASE WHEN $5 = 'sells_sempertex' THEN $6 ELSE sells_sempertex END,
        has_documents = CASE WHEN $5 = 'has_documents' THEN $6 ELSE has_documents END,
+       email = CASE WHEN $5 = 'email' THEN $6 ELSE email END,
        transcript = CASE WHEN $7::text IS NULL THEN transcript
          ELSE transcript || jsonb_build_array(jsonb_build_object('from', 'us', 'text', $7::text, 'at', now())) END,
        to_contact_at = CASE WHEN $2 = 'to_contact' THEN COALESCE(to_contact_at, now()) ELSE to_contact_at END,

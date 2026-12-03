@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS marketplace.distributor_leads (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE marketplace.distributor_leads ADD COLUMN IF NOT EXISTS email text;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplace_app') THEN

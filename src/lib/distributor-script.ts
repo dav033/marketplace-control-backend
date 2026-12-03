@@ -1,6 +1,6 @@
 /**
- * Guion para captar distribuidores Sempertex en Venezuela: presentación, tres preguntas de sondeo y
- * cierre en «por contactar». El formulario todavía no existe; se enviará cuando se tenga.
+ * Guion para captar distribuidores Sempertex en Venezuela: presentación, tres preguntas de sondeo,
+ * correo y cierre en «por contactar». El formulario todavía no existe; se enviará cuando se tenga.
  *
  * Es determinista a propósito: son preguntas de sí o no, y así nada se promete ni se inventa.
  */
@@ -9,7 +9,7 @@ export const ABOUT_URL = 'https://sempertex.com/pages/nuestra-empresa';
 
 const INTRO = `🎈 *Una marca global llega a Venezuela*
 
-Hola, somos Sempertex, la única empresa fabricante de globos de látex natural en Colombia, con presencia en más de 70 países. Nos hemos consolidado como una de las marcas más reconocidas del mundo en decoración y celebración, gracias a nuestra innovación, calidad certificada y amplio portafolio de productos.
+Hola, somos Sempertex SAS de Colombia, la única empresa fabricante de globos de látex natural en Colombia, con presencia en más de 70 países. Nos hemos consolidado como una de las marcas más reconocidas del mundo en decoración y celebración, gracias a nuestra innovación, calidad certificada y amplio portafolio de productos.
 
 💜 Hoy queremos conectar con empresas y emprendedores venezolanos que busquen un aliado estratégico para hacer crecer su negocio y ser DISTRIBUIDORES de una marca líder a nivel nacional e internacional.
 
@@ -44,9 +44,18 @@ export const QUESTIONS = [
   { field: 'has_documents', text: '¿Cuenta con estos documentos? (Sí / No)\n✔️ RIF\n✔️ Acta Constitutiva / Última Asamblea de accionistas\n✔️ Cédula de Identidad (C.I.)' },
 ] as const;
 
-export type AnswerField = (typeof QUESTIONS)[number]['field'];
+export type AnswerField = (typeof QUESTIONS)[number]['field'] | 'email';
 
-export const CLOSING = '¡Gracias! 🎈 Registramos su interés en ser distribuidor Sempertex. Le enviaremos el formulario por este medio apenas esté disponible y un asesor le contactará.';
+export const ASK_EMAIL = 'Para terminar, ¿nos comparte su correo electrónico?';
+const ASK_EMAIL_AGAIN = 'No logramos leer el correo. ¿Nos lo escribe completo, por favor? (por ejemplo, nombre@empresa.com)';
+export const EMAIL_SAVED = 'Gracias, guardamos su correo.';
+const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i;
+
+export function findEmail(text: string): string | null {
+  return EMAIL.exec(text)?.[0].toLowerCase() ?? null;
+}
+
+export const CLOSING = '¡Gracias! 🎈 Registramos su interés en ser distribuidor Sempertex. Le enviaremos el formulario apenas esté disponible y un asesor le contactará.';
 export const GOODBYE = 'Entendido, gracias por su tiempo. Si más adelante le interesa ser distribuidor Sempertex, puede escribirnos por aquí.';
 const ABOUT = `Con gusto. Puede conocernos aquí: ${ABOUT_URL}\n\n¿Nos permite continuar por este medio con la información? (Sí / No)`;
 
@@ -73,8 +82,11 @@ export function distributorTurn(lead: LeadProgress, text: string): Turn {
   const answer = parseYesNo(text);
   const silent: Turn = { status: lead.status, step: lead.step, retries: lead.retries, reply: null };
 
-  // Ya está en manos de un asesor: no se le responde en automático.
-  if (lead.status === 'to_contact') return silent;
+  // Ya está en manos de un asesor: no se le responde en automático, salvo que mande su correo.
+  if (lead.status === 'to_contact') {
+    const email = findEmail(text);
+    return email ? { ...silent, reply: EMAIL_SAVED, answer: { field: 'email', value: email } } : silent;
+  }
 
   if (lead.status !== 'asking') {
     if (answer === 'si') return { status: 'asking', step: 0, retries: 0, reply: QUESTIONS[0].text };
@@ -85,17 +97,26 @@ export function distributorTurn(lead: LeadProgress, text: string): Turn {
   }
 
   const question = QUESTIONS[lead.step];
-  if (!question) return { status: 'to_contact', step: lead.step, retries: 0, reply: CLOSING };
+  // Pasadas las preguntas queda el correo.
+  if (!question) return emailTurn(lead, text);
   if (!answer && !lead.retries) return { ...silent, retries: 1, reply: `Para continuar, responda Sí o No, por favor.\n\n${question.text}` };
 
   // A la segunda respuesta libre se guarda tal cual y se sigue: la lee el asesor.
   const value = answer ?? text.trim().slice(0, 200);
-  const next = QUESTIONS[lead.step + 1];
   return {
-    status: next ? 'asking' : 'to_contact',
+    status: 'asking',
     step: lead.step + 1,
     retries: 0,
-    reply: next ? next.text : CLOSING,
+    reply: QUESTIONS[lead.step + 1]?.text ?? ASK_EMAIL,
     answer: { field: question.field, value },
   };
+}
+
+/** Se pide dos veces como mucho: sin correo, el asesor sigue teniendo su WhatsApp. */
+function emailTurn(lead: LeadProgress, text: string): Turn {
+  const email = findEmail(text);
+  const done: Turn = { status: 'to_contact', step: lead.step, retries: 0, reply: CLOSING };
+  if (email) return { ...done, answer: { field: 'email', value: email } };
+  if (!lead.retries && parseYesNo(text) !== 'no') return { status: 'asking', step: lead.step, retries: 1, reply: ASK_EMAIL_AGAIN };
+  return done;
 }

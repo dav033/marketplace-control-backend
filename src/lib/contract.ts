@@ -155,6 +155,7 @@ export type DistributorLead = {
   has_storefront: string | null;
   sells_sempertex: string | null;
   has_documents: string | null;
+  email: string | null;
 };
 
 export type DistributorOutreach = { message: string; templateApproved: boolean };

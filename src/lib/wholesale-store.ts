@@ -49,7 +49,7 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
             w.google_type, w.rating::float8 AS rating, w.review_count, w.signal, w.signal_reason, w.status,
             CASE WHEN l.lead_id IS NULL THEN NULL ELSE jsonb_build_object(
               'status', l.status, 'invited', l.invited_at IS NOT NULL, 'has_storefront', l.has_storefront,
-              'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents) END AS lead
+              'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents, 'email', l.email) END AS lead
      FROM marketplace.wholesalers w
      LEFT JOIN marketplace.distributor_leads l ON l.wholesaler_id = w.wholesaler_id
      WHERE w.segment IS NOT NULL
