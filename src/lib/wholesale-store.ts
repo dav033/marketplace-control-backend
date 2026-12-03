@@ -59,7 +59,7 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
               w.review_count DESC NULLS LAST, w.display_name
      LIMIT 3000`,
   );
-  return result.rows.map(({ segment, ...row }) => ({ ...row, intro: suggestIntro({ display_name: row.display_name, segment }) }));
+  return result.rows.map(({ segment, ...row }) => ({ ...row, intro: suggestIntro({ display_name: row.display_name, segment, city: row.city }) }));
 }
 
 export async function setWholesalerStatus(id: string, status: WholesalerStatus): Promise<boolean> {

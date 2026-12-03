@@ -59,17 +59,22 @@ const DETAIL_BY_SEGMENT: Record<string, string> = {
 };
 
 /** Los nombres de Maps arrastran lemas ("X - Distribuidora de…"): en el saludo va solo el nombre. */
-export function shortBusinessName(name: string): string {
-  const first = name.split(/\s+[-–|]\s+|\s*\|\s*/)[0].trim();
+export function shortBusinessName(name: string, city = ''): string {
+  let first = name.split(/\s+[-–|]\s+|\s*\|\s*/)[0].trim();
+  // "X. Barquisimeto" repetiría la ciudad, que el mensaje ya dice.
+  const tail = first.slice(-city.length);
+  if (city && tail.toLowerCase() === city.toLowerCase() && /[.,]\s*$/.test(first.slice(0, -city.length))) {
+    first = first.slice(0, -city.length).replace(/[.,]\s*$/, '').trim();
+  }
   const base = first.length >= 3 ? first : name.trim();
   return base.length <= 60 ? base : base.slice(0, 60).replace(/\s+\S*$/, '');
 }
 
 /** Lo que se propone antes de enviar; quien envía lo revisa y lo corrige. */
-export function suggestIntro(business: { display_name: string; segment: string | null }): { kind: IntroKind; business: string; detail: string } {
+export function suggestIntro(business: { display_name: string; segment: string | null; city?: string }): { kind: IntroKind; business: string; detail: string } {
   return {
     kind: business.segment === 'decorador' ? 'tienda' : 'distribuidor',
-    business: shortBusinessName(business.display_name),
+    business: shortBusinessName(business.display_name, business.city),
     detail: DETAIL_BY_SEGMENT[business.segment ?? ''] ?? 'artículos para fiestas',
   };
 }

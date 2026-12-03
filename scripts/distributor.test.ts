@@ -28,6 +28,8 @@ assert.ok(fillTemplate(INTROS.distribuidor.body, introParameters('distribuidor',
 assert.equal(shortBusinessName('Nora Import Caracas - Distribuidora de artículos desechables'), 'Nora Import Caracas');
 assert.equal(shortBusinessName('Papelería en Maracay | La Real, C.A.'), 'Papelería en Maracay');
 assert.equal(shortBusinessName('e-LuxPro'), 'e-LuxPro');
+assert.equal(shortBusinessName('Floristería del Corazón. Barquisimeto', 'Barquisimeto'), 'Floristería del Corazón');
+assert.equal(shortBusinessName('Nora Import Caracas', 'Caracas'), 'Nora Import Caracas');
 assert.deepEqual(suggestIntro({ display_name: 'VLC Decoraciones', segment: 'decorador' }), { kind: 'tienda', business: 'VLC Decoraciones', detail: 'decoración para fiestas y eventos' });
 assert.equal(suggestIntro({ display_name: 'Makro', segment: 'cadena' }).kind, 'distribuidor');
 assert.equal(parseYesNo('Sí, me interesa'), 'si');
