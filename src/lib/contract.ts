@@ -124,3 +124,30 @@ export type Preregistered = {
   description: string | null;
   submitted_at: string | null;
 };
+
+/** `probable`: el rótulo de Google o el nombre indican venta al por mayor. No es una verificación. */
+export type WholesaleSignal = 'probable' | 'unknown';
+export type WholesalerStatus = 'new' | 'interested' | 'discarded';
+
+/** Posible mayorista en Venezuela. No es un proveedor del marketplace ni se le contacta desde aquí. */
+export type Wholesaler = {
+  wholesaler_id: string;
+  display_name: string;
+  city: string;
+  categories: string[];
+  phone: string | null;
+  website_url: string | null;
+  address: string | null;
+  maps_url: string;
+  google_type: string | null;
+  rating: number | null;
+  review_count: number | null;
+  signal: WholesaleSignal;
+  signal_reason: string | null;
+  status: WholesalerStatus;
+};
+
+export type WholesaleCatalog = {
+  cities: string[];
+  categories: Array<{ name: string; credits: number }>;
+};

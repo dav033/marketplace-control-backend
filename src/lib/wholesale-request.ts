@@ -1,0 +1,28 @@
+import { WHOLESALE_CATEGORIES } from './wholesale-catalog';
+import type { WholesalerStatus } from './contract';
+
+export type WholesaleRequest =
+  | { action: 'search'; city: string; categories: string[] }
+  | { action: 'status'; id: string; status: WholesalerStatus };
+
+const STATUSES: readonly string[] = ['new', 'interested', 'discarded'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CITY = /^\p{L}[\p{L} .'-]{1,59}$/u;
+
+export function parseWholesaleRequest(body: unknown): WholesaleRequest | { error: string } {
+  if (!body || typeof body !== 'object') return { error: 'El cuerpo de la solicitud no es JSON válido.' };
+  const payload = body as Record<string, unknown>;
+  if (payload.action === 'status') {
+    const id = String(payload.id ?? '');
+    const status = String(payload.status ?? '');
+    if (!UUID.test(id) || !STATUSES.includes(status)) return { error: 'Mayorista o estado no válido.' };
+    return { action: 'status', id, status: status as WholesalerStatus };
+  }
+  if (payload.action !== 'search') return { error: 'Acción desconocida.' };
+  const city = String(payload.city ?? '').replace(/\s+/g, ' ').trim();
+  if (!CITY.test(city)) return { error: 'Escribe una ciudad de Venezuela.' };
+  const wanted = Array.isArray(payload.categories) ? payload.categories : [];
+  const categories = WHOLESALE_CATEGORIES.map(category => category.name).filter(name => wanted.includes(name));
+  if (!categories.length) return { error: 'Elige al menos una categoría.' };
+  return { action: 'search', city, categories };
+}
