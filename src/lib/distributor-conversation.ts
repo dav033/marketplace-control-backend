@@ -7,7 +7,7 @@ import {
 import { query } from './db';
 import { isOptOut } from './registration-chat';
 import { fillTemplate, getTemplateInfo, isWhatsappConfigured, markAsRead, normalizeTestNumber, sendTemplate, sendText } from './whatsapp';
-import { isSuppressed, suppress } from './whatsapp-store';
+import { isDuplicate, isSuppressed, recordOutboundMessage, suppress } from './whatsapp-store';
 
 const env = (name: string) => import.meta.env?.[name as keyof ImportMetaEnv] ?? process.env[name];
 const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
@@ -19,9 +19,15 @@ export async function distributorOutreach(): Promise<DistributorOutreach> {
   return { tienda, distribuidor, dailyLimit: dailyLimit(), remaining: Math.max(0, dailyLimit() - used) };
 }
 
+/** La pestaña «Conversaciones» lee `whatsapp_messages`. Si falla, el guion sigue igual. */
+async function logThread(write: Promise<unknown>): Promise<void> {
+  await write.catch((error) => console.error('distributor message not logged', error instanceof Error ? error.message : error));
+}
+
 /** Responde a un contacto de distribución. Nunca pasa por el agente de registro de proveedores. */
 export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string }): Promise<void> {
   if (!(await claimInbound(lead.lead_id, message.messageId, message.text))) return;
+  await logThread(isDuplicate(message.messageId, lead.wa_id, message.text));
 
   const optOut = isOptOut(message.text);
   if (!optOut && await isSuppressed(lead.wa_id)) return;
@@ -34,6 +40,7 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   if (!turn.reply || !isWhatsappConfigured()) return;
   await markAsRead(message.messageId).catch(() => {});
   await sendText(lead.wa_id, turn.reply, { exact: true });
+  await logThread(recordOutboundMessage(lead.wa_id, turn.reply));
 }
 
 export type InviteItem = { id: string; kind: IntroKind; business: string; detail: string };
@@ -83,5 +90,6 @@ async function inviteOne(item: InviteItem, testNumber?: string): Promise<string 
     console.error('distributor invitation failed', error instanceof Error ? error.message : error);
     return 'WhatsApp no aceptó el envío.';
   }
+  await logThread(recordOutboundMessage(waId, message));
   return undefined;
 }

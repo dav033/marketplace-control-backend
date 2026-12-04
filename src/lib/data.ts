@@ -433,10 +433,11 @@ export async function listConversations(limit = 100): Promise<ConversationSummar
     )
     SELECT h.provider_id::text AS "providerId",
            h.wa_id AS "waId",
-           COALESCE(p.display_name, h.wa_id) AS "displayName",
-           p.city, p.category,
+           COALESCE(p.display_name, d.business_name, h.wa_id) AS "displayName",
+           COALESCE(p.city, d.city) AS city,
+           COALESCE(p.category, CASE WHEN d.lead_id IS NOT NULL THEN 'Mayorista' END) AS category,
            p.whatsapp_status AS "whatsappStatus",
-           COALESCE((c.state ? 'simulation') OR (c.state ? 'testRedirect'), false) AS "esPrueba",
+           COALESCE(d.is_test, false) OR COALESCE((c.state ? 'simulation') OR (c.state ? 'testRedirect'), false) AS "esPrueba",
            count(*) FILTER (WHERE h.direction = 'in') AS entrantes,
            count(*) FILTER (WHERE h.direction = 'out') AS salientes,
            max(h.body) FILTER (WHERE h.reciente = 1) AS ultimo,
@@ -444,11 +445,12 @@ export async function listConversations(limit = 100): Promise<ConversationSummar
            max(h.occurred_at) AS orden
     FROM hilos h
     LEFT JOIN marketplace.providers p ON p.provider_id = h.provider_id
+    LEFT JOIN marketplace.distributor_leads d ON d.wa_id = h.wa_id AND h.provider_id IS NULL
     LEFT JOIN LATERAL (
       SELECT state FROM marketplace.whatsapp_conversations wc
       WHERE wc.wa_id = h.wa_id ORDER BY wc.updated_at DESC LIMIT 1
     ) c ON true
-    GROUP BY h.hilo, h.provider_id, h.wa_id, p.display_name, p.city, p.category, p.whatsapp_status, c.state
+    GROUP BY h.hilo, h.provider_id, h.wa_id, p.display_name, p.city, p.category, p.whatsapp_status, c.state, d.lead_id
     ORDER BY orden DESC
     LIMIT $1
   `, [Math.max(1, Math.min(500, limit))]);
@@ -470,8 +472,9 @@ export async function getConversationByWaId(waId: string): Promise<ProviderConve
     LIMIT 200
   `, [waId]);
   const conversation = await query<{ es_prueba: boolean }>(`
-    SELECT COALESCE((state ? 'simulation') OR (state ? 'testRedirect'), false) AS es_prueba
-    FROM marketplace.whatsapp_conversations WHERE wa_id = $1 ORDER BY updated_at DESC LIMIT 1
+    SELECT COALESCE((SELECT is_test FROM marketplace.distributor_leads WHERE wa_id = $1), false)
+      OR COALESCE((SELECT (state ? 'simulation') OR (state ? 'testRedirect')
+                   FROM marketplace.whatsapp_conversations WHERE wa_id = $1 ORDER BY updated_at DESC LIMIT 1), false) AS es_prueba
   `, [waId]);
   if (!messages.rowCount) return null;
   return {
