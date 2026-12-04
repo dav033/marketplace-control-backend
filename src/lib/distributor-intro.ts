@@ -10,13 +10,13 @@ export type IntroValues = { business: string; detail: string; city: string };
 
 export const INTROS: Record<IntroKind, { template: string; body: string; example: [string, string] }> = {
   tienda: {
-    template: 'sempertex_presentacion_tienda_ve2',
-    body: 'Hola 👋 Soy Jurleydis, de Sempertex SAS de Colombia 🎈. Vi que en {{1}} trabajan {{2}}. ¿Te gustaría que te muestre una selección corta de globos Sempertex para surtir tu tienda?',
+    template: 'sempertex_presentacion_tienda_ve3',
+    body: 'Hola 👋 Soy Jurleydis, de Sempertex SAS de Colombia 🎈. Vi que en {{1}} trabajan {{2}}. Queremos tener presencia en Venezuela y estamos buscando distribuidores. ¿Les gustaría ser distribuidores de globos Sempertex?',
     example: ['Fiesta Express', 'artículos para fiestas'],
   },
   distribuidor: {
-    template: 'sempertex_presentacion_distribuidor_ve2',
-    body: 'Hola 👋 Soy Jurleydis, de Sempertex SAS de Colombia 🎈. Vi a {{1}} en {{2}}. Estamos conversando con distribuidores de globos en Venezuela. ¿Te interesa ver qué líneas de Sempertex podrían complementar el portafolio que ya manejan?',
+    template: 'sempertex_presentacion_distribuidor_ve3',
+    body: 'Hola 👋 Soy Jurleydis, de Sempertex SAS de Colombia 🎈. Vi a {{1}} en {{2}}. Queremos tener presencia en Venezuela y estamos buscando distribuidores. ¿Les gustaría ser distribuidores de globos Sempertex?',
     example: ['Distribuidora La Fiesta', 'Valencia'],
   },
 };
