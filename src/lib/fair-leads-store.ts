@@ -32,8 +32,26 @@ export function contactChannel(lead: { email: string | null; linkedin: string | 
   return 'Sin canal';
 }
 
+function siteHost(url: string | null): string | null {
+  try { return url ? new URL(url).hostname.toLowerCase().replace(/^www\./, '') : null; } catch { return null; }
+}
+
+/** Las sucursales de un mismo sitio web dentro de una tanda cuentan como un solo lead. */
+export function oneLeadPerSite(findings: FairFinding[]): FairFinding[] {
+  const seen = new Set<string>();
+  return findings.filter(finding => {
+    const host = siteHost(finding.websiteUrl);
+    if (!host) return true;
+    const key = `${finding.country}|${host}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Alta o actualización por ficha de Maps. Los perfiles se acumulan; lo ya enriquecido no se pisa. */
-export async function saveFairLeads(findings: FairFinding[]): Promise<{ added: number; updated: number }> {
+export async function saveFairLeads(all: FairFinding[]): Promise<{ added: number; updated: number }> {
+  const findings = oneLeadPerSite(all);
   if (!findings.length) return { added: 0, updated: 0 };
   const result = await query<{ added: boolean }>(
     `INSERT INTO marketplace.fair_leads AS l
@@ -43,6 +61,12 @@ export async function saveFairLeads(findings: FairFinding[]): Promise<{ added: n
      FROM jsonb_to_recordset($1::jsonb) AS f(
        "placeId" text, name text, country text, city text, profiles jsonb, phone text, "websiteUrl" text,
        address text, "mapsUrl" text, "googleType" text, rating numeric, "reviewCount" integer)
+     WHERE NOT EXISTS (
+       -- Una cadena con varias sucursales es un solo lead: se queda la primera ficha de cada sitio web.
+       SELECT 1 FROM marketplace.fair_leads x
+       WHERE x.country = f.country AND x.place_id <> f."placeId" AND f."websiteUrl" IS NOT NULL AND x.website_url IS NOT NULL
+         AND lower(regexp_replace(x.website_url, '^https?://(www\\.)?([^/?#]+).*$', '\\2'))
+           = lower(regexp_replace(f."websiteUrl", '^https?://(www\\.)?([^/?#]+).*$', '\\2')))
      ON CONFLICT (place_id) DO UPDATE SET
        profiles = ARRAY(SELECT DISTINCT unnest(l.profiles || EXCLUDED.profiles) ORDER BY 1),
        phone = COALESCE(EXCLUDED.phone, l.phone),

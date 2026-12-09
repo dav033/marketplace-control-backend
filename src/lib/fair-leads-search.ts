@@ -130,6 +130,11 @@ export function pickKeyContact(results: SerperWebResult[], name: string): { name
   return null;
 }
 
+/** "Hamleys | Dubai Mall" y "Toys For Less - Al Barsha" son la misma empresa: LinkedIn la conoce sin la sucursal. */
+export function companyName(name: string): string {
+  return name.split(/\s+[|–—-]\s+/)[0].replace(/\s*[|]\s*$/, '').trim() || name;
+}
+
 export async function enrichFairLead(
   lead: { name: string; city: string; websiteUrl: string | null; gl: string },
   deps: {
@@ -139,19 +144,20 @@ export async function enrichFairLead(
 ): Promise<FairEnrichment> {
   const web = deps.web ?? searchSerperWeb;
   const scrape = deps.scrape ?? ((url: string) => scrapeProviderContact(url, { timeoutMs: 4000, maxPages: 2 }));
-  const quoted = `"${lead.name.replace(/"/g, '')}"`;
+  const company_ = companyName(lead.name);
+  const quoted = `"${company_.replace(/"/g, '')}"`;
   // Serper admite 5 consultas por segundo: las dos de un lead van una tras otra, y el correo en paralelo.
   const emailJob = lead.websiteUrl ? scrape(lead.websiteUrl).catch(() => ({} as { email?: string })) : Promise.resolve({} as { email?: string });
   const company = await web(`site:linkedin.com/company ${quoted} ${lead.city}`, lead.gl);
   const people = await web(`site:linkedin.com/in (owner OR founder OR "managing director" OR "general manager" OR buyer OR purchasing OR procurement) ${quoted} ${lead.city}`, lead.gl);
   const scraped = await emailJob;
-  const contact = people ? pickKeyContact(people, lead.name) : null;
+  const contact = people ? pickKeyContact(people, company_) : null;
   return {
     email: scraped.email ?? null,
     contactName: contact?.name ?? null,
     contactRole: contact?.role ?? null,
     contactLinkedin: contact?.url ?? null,
-    companyLinkedin: company ? pickCompanyLinkedin(company, lead.name) : null,
+    companyLinkedin: company ? pickCompanyLinkedin(company, company_) : null,
     complete: Boolean(company && people),
     credits: ((company ? 1 : 0) + (people ? 1 : 0)) * SERPER_WEB_CREDITS,
   };
