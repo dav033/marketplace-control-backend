@@ -120,7 +120,8 @@ export function pickCompanyLinkedin(results: SerperWebResult[], name: string): s
 export function pickKeyContact(results: SerperWebResult[], name: string): { name: string; role: string; url: string } | null {
   for (const result of results) {
     if (!PERSON_URL.test(result.link)) continue;
-    const title = result.title.replace(/\s*[|·]\s*LinkedIn.*$/i, '').trim();
+    // Los resultados en árabe traen marcas de dirección invisibles pegadas al nombre y al cargo.
+    const title = result.title.replace(/[‎‏‪-‮]/g, '').replace(/\s*[|·]\s*LinkedIn.*$/i, '').trim();
     const [person, role, ...rest] = title.split(/\s+[-–—]\s+/);
     if (!person || !role || /\d/.test(person) || person.split(' ').length > 5) continue;
     // La empresa tiene que salir en el titular; el cargo solo en el titular, nunca del extracto.
