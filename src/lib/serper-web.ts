@@ -1,0 +1,44 @@
+/**
+ * Búsqueda web de Google vía Serper (`/search`): 1 crédito por consulta. Sirve para dar con la
+ * página de LinkedIn de un negocio o de quien lo dirige; no lee LinkedIn.
+ */
+const SERPER_SEARCH_URL = 'https://google.serper.dev/search';
+const TIMEOUT_MS = 10_000;
+
+const env = (name: string) => import.meta.env?.[name as keyof ImportMetaEnv] ?? process.env[name];
+
+export type SerperWebResult = { title: string; link: string; snippet: string };
+
+export const SERPER_WEB_CREDITS = 1;
+
+/** `undefined` si no hay clave o Serper no respondió (tras un reintento ante 429 o 5xx). */
+export async function searchSerperWeb(query: string, country: string): Promise<SerperWebResult[] | undefined> {
+  const apiKey = String(env('SERPER_API_KEY') || '').trim();
+  if (!apiKey) return undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const response = await fetch(SERPER_SEARCH_URL, {
+        method: 'POST',
+        headers: { 'X-API-KEY': apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ q: query, gl: country, hl: 'en', num: 10 }),
+        signal: controller.signal,
+      });
+      if (response.status === 429 || response.status >= 500) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        continue;
+      }
+      if (!response.ok) return undefined;
+      const body = await response.json() as { organic?: Array<{ title?: string; link?: string; snippet?: string }> };
+      return (body.organic ?? []).map(item => ({
+        title: String(item.title ?? ''), link: String(item.link ?? ''), snippet: String(item.snippet ?? ''),
+      }));
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return undefined;
+}

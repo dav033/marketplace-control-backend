@@ -40,8 +40,8 @@ export const SERPER_MAPS_CREDITS = 3;
  * Una consulta de servicio a Maps ("pastelería tortas de boda Bogotá"): el listado del rubro, no la
  * ficha de un negocio. `undefined` si no hay clave o Serper no respondió tras reintentar.
  */
-export function searchSerperMaps(query: string, country = 'co'): Promise<SerperPlace[] | undefined> {
-  return searchMaps(query, country);
+export function searchSerperMaps(query: string, country = 'co', language = 'es'): Promise<SerperPlace[] | undefined> {
+  return searchMaps(query, country, language);
 }
 
 /** La ficha de Maps con la forma que ya entienden la verificación y el constructor de filas. */
@@ -104,15 +104,15 @@ export function matchSerperPlace(places: SerperPlace[], target: ReputationTarget
   return undefined;
 }
 
-async function searchMaps(query: string, country = 'co'): Promise<SerperPlace[] | undefined> {
-  const first = await searchMapsOnce(query, country);
+async function searchMaps(query: string, country = 'co', language = 'es'): Promise<SerperPlace[] | undefined> {
+  const first = await searchMapsOnce(query, country, language);
   if (first !== 'retry') return first;
   await new Promise(resolve => setTimeout(resolve, 1500));
-  const second = await searchMapsOnce(query, country);
+  const second = await searchMapsOnce(query, country, language);
   return second === 'retry' ? undefined : second;
 }
 
-async function searchMapsOnce(query: string, country: string): Promise<SerperPlace[] | undefined | 'retry'> {
+async function searchMapsOnce(query: string, country: string, language: string): Promise<SerperPlace[] | undefined | 'retry'> {
   const apiKey = String(env('SERPER_API_KEY') || '').trim();
   if (!apiKey) return undefined;
   const controller = new AbortController();
@@ -121,7 +121,7 @@ async function searchMapsOnce(query: string, country: string): Promise<SerperPla
     const response = await fetch(SERPER_MAPS_URL, {
       method: 'POST',
       headers: { 'X-API-KEY': apiKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ q: query, gl: country, hl: 'es' }),
+      body: JSON.stringify({ q: query, gl: country, hl: language }),
       signal: controller.signal,
     });
     // 429 y 5xx son pasajeros: con 39 consultas a la vez se perdió una ficha que sí existía.
