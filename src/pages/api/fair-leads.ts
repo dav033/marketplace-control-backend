@@ -4,7 +4,7 @@ import { logCurationEvent } from '../../lib/curation-log';
 import { pool } from '../../lib/db';
 import { FAIR_COUNTRIES, FAIR_PROFILES } from '../../lib/fair-leads-catalog';
 import { enrichFairLead, searchFairLeads } from '../../lib/fair-leads-search';
-import { countPendingFairLeads, pendingFairLeads, saveFairEnrichment, saveFairLeads } from '../../lib/fair-leads-store';
+import { countPendingFairLeads, pendingFairLeads, saveFairEnrichment, saveFairLeads, setFairLeadNotes } from '../../lib/fair-leads-store';
 import { isSerperConfigured } from '../../lib/serper-maps';
 
 /** Una búsqueda a la vez por ciudad y perfil: un doble clic no debe pagar dos veces las mismas consultas. */
@@ -16,6 +16,19 @@ export const POST: APIRoute = async ({ request }) => {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return json({ ok: false, error: 'El cuerpo de la solicitud no es JSON válido.' }, 400);
   if (!pool) return json({ ok: false, error: 'No hay base de datos configurada.' }, 503);
+  // Las notas son del operador y no gastan créditos: no dependen de Serper.
+  if (body.action === 'notes') {
+    const id = String(body.id ?? '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || typeof body.notes !== 'string') return json({ ok: false, error: 'Lead o nota no válidos.' }, 400);
+    const notes = body.notes.replace(/\r\n/g, '\n').trim();
+    if (notes.length > 4000) return json({ ok: false, error: 'La nota es demasiado larga (máximo 4000 letras).' }, 400);
+    try {
+      return (await setFairLeadNotes(id, notes)) ? json({ ok: true }) : json({ ok: false, error: 'Ese lead ya no existe.' }, 404);
+    } catch (error) {
+      console.error('fair-leads notes failed', error instanceof Error ? error.message : error);
+      return json({ ok: false, error: 'No se pudo guardar la nota.' }, 500);
+    }
+  }
   if (!isSerperConfigured()) return json({ ok: false, error: 'La búsqueda en Google no está configurada en el servidor.' }, 503);
 
   try {

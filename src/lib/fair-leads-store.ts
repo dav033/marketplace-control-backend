@@ -21,6 +21,7 @@ export type FairLead = {
   linkedin_kind: 'persona' | 'empresa' | null;
   channel: string;
   enriched: boolean;
+  notes: string;
 };
 
 /** El canal más directo con lo que hay: correo, luego LinkedIn, luego teléfono, luego la web. */
@@ -91,7 +92,7 @@ export async function listFairLeads(): Promise<FairLead[]> {
   const result = await query<Row>(
     `SELECT lead_id, display_name, country, city, profiles, phone, website_url, address, maps_url, google_type,
             rating::float8 AS rating, review_count, email, contact_name, contact_role, contact_linkedin,
-            company_linkedin, enriched_at
+            company_linkedin, enriched_at, notes
      FROM marketplace.fair_leads
      ORDER BY country, city, (email IS NOT NULL) DESC, review_count DESC NULLS LAST, display_name
      LIMIT 5000`,
@@ -106,6 +107,11 @@ export async function listFairLeads(): Promise<FairLead[]> {
       enriched: Boolean(enriched_at),
     };
   });
+}
+
+export async function setFairLeadNotes(id: string, notes: string): Promise<boolean> {
+  const result = await query(`UPDATE marketplace.fair_leads SET notes = $2, updated_at = now() WHERE lead_id = $1`, [id, notes]);
+  return (result.rowCount ?? 0) > 0;
 }
 
 /** Los que aún no se han enriquecido, para la siguiente tanda. */

@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS marketplace.fair_leads (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Seguimiento que escribe el operador: nunca lo pisa una búsqueda ni el enriquecimiento.
+ALTER TABLE marketplace.fair_leads ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplace_app') THEN
