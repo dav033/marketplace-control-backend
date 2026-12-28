@@ -89,10 +89,10 @@ async function lookUp(run: ContactRun, cap: number, attempted: Set<string>, tota
       }
       if (attempted.has(group.key)) continue;
       attempted.add(group.key);
-      // Lo que ya se pagó no se vuelve a pagar; si Serper no atendió ningún intento, no se pagó.
+      // Lo respondido no se vuelve a pagar. Sin respuesta se quita la marca y otra corrida lo reintenta.
       const paidBefore = group.branches.some(branch => branch.paid);
       let paidNow = false;
-      const { contacts, complete, rejected } = await findContacts(group, run, async () => {
+      const { contacts, complete } = await findContacts(group, run, async () => {
         if (paidBefore || totals.credits + SERPER_WEB_CREDITS > cap) return false;
         // Se anota antes de pagar.
         await markWholesalersPaid(group.branches.map(branch => branch.wholesaler_id));
@@ -100,7 +100,7 @@ async function lookUp(run: ContactRun, cap: number, attempted: Set<string>, tota
         paidNow = true;
         return true;
       });
-      if (paidNow && rejected) await unmarkWholesalersPaid(group.branches.map(branch => branch.wholesaler_id));
+      if (paidNow && !complete) await unmarkWholesalersPaid(group.branches.map(branch => branch.wholesaler_id));
       await saveWholesalerContacts(ids, contacts, complete);
       totals.businesses += 1;
       if (!complete) totals.pending += 1;

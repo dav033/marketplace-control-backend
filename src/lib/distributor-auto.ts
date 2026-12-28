@@ -27,6 +27,10 @@ const WEAK = [/bienvenid[oa]s? a\b/, /como (te |le |les )?(podemos|puedo) (ayuda
 const OFFER = /(en que|como|con que)\s+(?:(?:te|le|les|lo|la)\s+)?(?:(?:podemos|puedo|podriamos)\s+)?(?:(?:te|le|les)\s+)?(ayudar|servir|atender|colaborar|apoyar)(te|le|les|los|las)?(\s+hoy)?\s*\?*/g;
 /** Con una pregunta o una petición de verdad, es una persona. */
 const ASKS = /\?|\b(podrian?|podrias|pueden|puedes|puede|pudieran)\s+(\w+\s+)?(enviar|mandar|compartir|dar|decir|indicar|explicar|informar|cotizar|llamar|pasar)|\b(enviar|mandar|compartir|pasar)(nos|me)\b|\b(envien|manden|envie(me|nos)|mande(me|nos)|enviame|mandame|indiquen(me|nos)|diga(me|nos)|digan(me|nos))\b|\b(quisiera|quisieramos|quiero|queremos|necesito|necesitamos|me gustaria|nos gustaria|estamos buscando|solicito|solicitamos|catalogo|cotizacion|precios?)\b/;
+/** Negativa o sí dichos a propósito: mandan sobre cualquier frase de contestador. */
+const REFUSAL = /^[^a-z]*((hola|buen(as|os)( (dias|tardes|noches))?)\b[^a-z]*)?(no[^a-z]*$|no[\s,.;:!]+gracias\b|negativo\b)|\bno (me|nos) interesa\b|\bno (estoy|estamos) interesad/;
+/** Frente a un «no» a secas al empezar, esto dice que es un aviso y no una negativa. */
+const UNAVAILABLE = /(mensaje|respuesta) automatic[oa]|no (estamos|nos encontramos) (disponibles?|atendiendo|en linea|laborando)|no (podemos|podremos) (atender|responder|contestar)|fuera de(l| nuestro)? horario|(estamos|nos encontramos) (cerrados|fuera de)/;
 const AWAY = /no (estamos|nos encontramos) (disponibles?|atendiendo|en linea|laborando)|no (podemos|podremos) (atender|responder|contestar)|en este momento no\b|fuera de(l| nuestro)? horario|(estamos|nos encontramos) (cerrados|fuera de)/;
 
 const OPTION_LINE = /^[\s*_•>-]*(\d{1,2})(?:\ufe0f?\u20e3|\s*[.):\-–]|\s+(?=\p{L}))\s*(.*)$/u;
@@ -56,8 +60,11 @@ function menu(plain: string): AutoReply | null {
 /** `null`: lo escribió una persona, o no hay forma de saberlo. */
 export function detectAutoReply(text: string): AutoReply | null {
   const plain = fold(text.trim());
-  // Lo que el guion lee como sí o no lo dijo una persona, siga la frase que siga.
-  if (plain.length < MIN_LENGTH || parseYesNo(text) || leadingAnswer(text)) return null;
+  const answers = [parseYesNo(text), leadingAnswer(text)];
+  if (REFUSAL.test(plain) || answers.includes('si')) return null;
+  if (/^[^a-z]*no\b/.test(plain) && UNAVAILABLE.test(plain) && !ASKS.test(plain)) return { kind: 'away' };
+  if (answers.includes('no')) return null;
+  if (plain.length < MIN_LENGTH) return null;
   const options = menu(plain);
   if (options) return options;
   const flat = plain.replace(/[*_~]/g, '').replace(/\s+/g, ' ');

@@ -42,7 +42,7 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   if (!optOut && await isSuppressed(lead.wa_id)) return;
   // Un contestador no avanza el guion ni cuenta como respuesta. Con la respuesta a bots apagada se le
   // contesta como antes, por si el detector se equivocó y era una persona.
-  if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto, message.text);
+  if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto);
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
   const turn = optOut
     ? { status: 'declined' as const, step: lead.step, retries: 0, reply: GOODBYE }
@@ -60,11 +60,11 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
 
 /**
  * A un menú se le pide un asesor; a un saludo, la persona de compras. A una ausencia, nada. Apagado,
- * sale lo que diría el guion. En ambos casos una sola vez, sin gastar la aclaración de la persona.
+ * sale la aclaración del guion (nunca una despedida: un bot no rechaza). En ambos casos una sola vez, sin gastar la aclaración de la persona.
  */
-async function answerAutoReply(lead: Lead, auto: AutoReply, text: string): Promise<void> {
+async function answerAutoReply(lead: Lead, auto: AutoReply): Promise<void> {
   if (!isWhatsappConfigured()) return;
-  const reply = !autoReplyEnabled() ? distributorTurn(lead, text).reply
+  const reply = !autoReplyEnabled() ? distributorTurn(lead, '').reply
     : auto.kind === 'away' ? null : auto.kind === 'menu' && auto.option ? auto.option : ASK_PURCHASING;
   if (!reply || !(await claimAutoReply(lead.lead_id, reply))) return;
   try {

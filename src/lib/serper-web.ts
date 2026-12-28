@@ -12,15 +12,14 @@ export type SerperWebResult = { title: string; link: string; snippet: string };
 export const SERPER_WEB_CREDITS = 1;
 
 /**
- * `null`: ningún intento se atendió (429, 5xx, rechazo o sin conexión), así que no se cobró.
- * `undefined`: no hay clave, o no se sabe si se atendió. Se reintenta una vez ante 429 o 5xx.
+ * `undefined` si no hay clave o Serper no respondió (tras un reintento ante 429 o 5xx).
  * `payRetry` anota el crédito del reintento; si no hay cupo, no se reintenta.
  */
-export async function searchSerperWeb(query: string, country: string, payRetry?: () => Promise<boolean>): Promise<SerperWebResult[] | null | undefined> {
+export async function searchSerperWeb(query: string, country: string, payRetry?: () => Promise<boolean>): Promise<SerperWebResult[] | undefined> {
   const apiKey = String(env('SERPER_API_KEY') || '').trim();
   if (!apiKey) return undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (attempt && payRetry && !(await payRetry())) return null;
+    if (attempt && payRetry && !(await payRetry())) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
@@ -34,17 +33,16 @@ export async function searchSerperWeb(query: string, country: string, payRetry?:
         await new Promise(resolve => setTimeout(resolve, 1200));
         continue;
       }
-      if (!response.ok) return null;
+      if (!response.ok) return undefined;
       const body = await response.json() as { organic?: Array<{ title?: string; link?: string; snippet?: string }> };
       return (body.organic ?? []).map(item => ({
         title: String(item.title ?? ''), link: String(item.link ?? ''), snippet: String(item.snippet ?? ''),
       }));
-    } catch (error) {
-      const code = (error as { cause?: { code?: string } }).cause?.code ?? '';
-      return ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(code) ? null : undefined;
+    } catch {
+      return undefined;
     } finally {
       clearTimeout(timer);
     }
   }
-  return null;
+  return undefined;
 }
