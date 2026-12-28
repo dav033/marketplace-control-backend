@@ -2,7 +2,7 @@
 // y cómo se juntan las consultas.
 import assert from 'node:assert/strict';
 import { parseWholesaleRequest } from '../src/lib/wholesale-request.ts';
-import { balloonSegment, isInVenezuela, searchWholesalers, toFinding, wholesaleSignal } from '../src/lib/wholesale-search.ts';
+import { isInVenezuela, searchWholesalers, toFinding, wholesaleSignal } from '../src/lib/wholesale-search.ts';
 
 // Fichas reales de Maps (2026-12-03).
 assert.equal(wholesaleSignal('Oferta Party Centro', ['Mayorista']).signal, 'probable');
@@ -15,20 +15,6 @@ assert.equal(wholesaleSignal('Naguaplast, C.A.', ['Tienda de artículos de hoste
 assert.equal(wholesaleSignal('Envases Caracas', ['Proveedor de plástico']).signal, 'probable');
 assert.equal(wholesaleSignal('La piñateria 212', ['Proveedor de piñatas', 'Servicio de fiestas infantiles']).signal, 'unknown');
 
-// Solo lo que puede vender globos.
-const segmentOf = (name: string, types: string[]) => balloonSegment(name, types, wholesaleSignal(name, types).signal === 'probable');
-assert.equal(segmentOf('PeluchesAlMayor.com.ve Regalos al Mayor y detal', ['Tienda de globos']), 'globos');
-assert.equal(segmentOf('e-LuxPro', ['Tienda de artículos de fiesta', 'Mayorista']), 'fiesta');
-assert.equal(segmentOf('ChocoFiesta', ['Mayorista de confitería']), 'fiesta');
-assert.equal(segmentOf('Forum SuperMayorista', ['Supermercado']), 'cadena');
-assert.equal(segmentOf('Distribuidora QuincaTeque', ['Tienda de artículos para el hogar']), 'miscelaneos');
-assert.equal(segmentOf('VLC Decoraciones', ['Organizador de eventos']), 'decorador');
-assert.equal(segmentOf('Planet Balloons', ['Tienda de globos', 'Profesional de los globos']), 'decorador');
-assert.equal(segmentOf('Plásticos Milano c.a', ['Mayorista']), null);
-assert.equal(segmentOf('Inversiones Selva, C.A', ['Empresa de fabricación de plástico']), null);
-assert.equal(segmentOf('Distribuidora Charcumax', ['Supermercado', 'Mayorista de carnes']), null);
-assert.equal(segmentOf('Importadora Europa, C.A.', ['Mercado mayorista de ropa']), null);
-assert.equal(segmentOf('Globomanía Venezuela', ['Tienda de globos']), null);
 // "mayor" suelto no basta: es un adjetivo o el nombre de una calle.
 assert.equal(wholesaleSignal('Panadería Plaza Mayor', ['Panadería']).signal, 'unknown');
 assert.equal(wholesaleSignal('Importadísima Boutique', ['Tienda de ropa']).signal, 'unknown');
@@ -56,16 +42,16 @@ const result = await searchWholesalers(
 );
 assert.equal(asked.length, 4);
 assert.ok(asked.every(query => query.endsWith(' Caracas Venezuela')));
-// Ni la tienda sin señal (Party King) ni el mayorista ajeno a los globos se traen.
-assert.deepEqual(result.findings.map(item => item.name), ['Distribuidora Fiesta']);
+// La tienda de fiesta interesa aunque no venda al mayor; los plásticos quedan como dudosos.
+assert.deepEqual(result.findings.map(item => [item.name, item.verdict, item.segment]),
+  [['Party King', 'interesa', 'fiesta'], ['Distribuidora Fiesta', 'interesa', 'fiesta'], ['Plásticos Milano', 'dudoso', 'miscelaneos']]);
 assert.deepEqual(result.findings[0].categories, ['Globos al mayor', 'Fiesta, cotillón y piñatería']);
 assert.deepEqual([result.queries, result.failedQueries, result.credits], [4, 1, 9]);
 
-// Un decorador solo se trae si se eligió su categoría, y queda en ella.
+// Un decorador no se trae.
 const decorator = { ...party, cid: '5', title: 'VLC Decoraciones', type: 'Organizador de eventos' };
-const only = async (categories: string[]) => (await searchWholesalers({ city: 'Caracas', categories }, async () => [decorator])).findings;
-assert.deepEqual(await only(['Globos al mayor']), []);
-assert.deepEqual((await only(['Globos al mayor', 'Decoradores']))[0].categories, ['Decoradores']);
+const decorators = await searchWholesalers({ city: 'Caracas', categories: ['Globos al mayor'] }, async () => [decorator]);
+assert.deepEqual([decorators.findings, decorators.rejected.map(item => item.name)], [[], ['VLC Decoraciones']]);
 
 assert.deepEqual(parseWholesaleRequest({ action: 'search', city: ' Puerto  Ordaz ', categories: ['Globos al mayor', 'Inventada'] }),
   { action: 'search', city: 'Puerto Ordaz', categories: ['Globos al mayor'] });

@@ -1,9 +1,11 @@
 import { searchSerperMaps, SERPER_MAPS_CREDITS, type SerperPlace } from './serper-maps';
-import { DECORATOR_CATEGORY, WHOLESALE_CATEGORIES } from './wholesale-catalog';
+import { WHOLESALE_CATEGORIES } from './wholesale-catalog';
+import { assessRelevance, inBatches, VERDICT_LABEL, type Relevance, type RelevanceInput, type Verdict } from './wholesale-relevance';
 import type { WholesaleSignal } from './contract';
 
 /** Serper admite 5 consultas por segundo en esta cuenta; se lanzan de cuatro en cuatro. */
 const PARALLEL_QUERIES = 4;
+const PARALLEL_SITES = 8;
 
 export type WholesalerFinding = {
   placeId: string;
@@ -20,13 +22,18 @@ export type WholesalerFinding = {
   signal: WholesaleSignal;
   signalReason: string | null;
   segment: Segment | null;
+  /** Todos los tipos de Maps; `googleType` es el primero. */
+  types: string[];
+  verdict?: Verdict;
 };
 
-/** Por qué puede vender globos. Todos son mayoristas salvo `decorador`. */
+/** Qué vende. `cadena` y `decorador` ya no se buscan, pero siguen en lo guardado. */
 export type Segment = 'globos' | 'fiesta' | 'cadena' | 'miscelaneos' | 'decorador';
 
 export type WholesaleSearchResult = {
   findings: WholesalerFinding[];
+  /** Descartados por no interesar: no se guardan. */
+  rejected: WholesalerFinding[];
   queries: number;
   failedQueries: number;
   credits: number;
@@ -61,45 +68,15 @@ export function wholesaleSignal(name: string, types: string[]): { signal: Wholes
   return { signal: 'unknown', reason: null };
 }
 
-const BALLOON_WORDS = /globo|balloon/;
-const PARTY_WORDS = /fiesta|(?<![a-z])party|festej|pinat|cotillon|cumpleanos|confiter|chucher|golosina/;
-/** Comercio mayorista de surtido general. */
-const CHAIN_WORDS = /(super|hiper) ?mercado|super ?mayorista|grandes almacenes|central de mayoristas|mercado mayorista(?! de)/;
-const NOT_A_GENERAL_CHAIN = /carnes|charcut|frigorifico|alimentos frescos/;
-const MISC_WORDS = /miscelane|quinca|variedad|(?<![a-z])bazar|papeler|(?<![a-z])regalos?(?![a-z])|articulos para el hogar|tienda general/;
-const DECORATOR_LABEL = /profesional de los globos|organizador de eventos|organizacion de eventos|servicio de fiestas|decoradora? de (eventos|fiestas)/;
-const DECORATOR_NAME = /decora\w*.*(globo|fiesta|evento|festej)|(globo|fiesta|evento|festej).*decora/;
-
-function wholesaleSegment(text: string): Segment | null {
-  if (BALLOON_WORDS.test(text)) return 'globos';
-  if (PARTY_WORDS.test(text)) return 'fiesta';
-  if (CHAIN_WORDS.test(text) && !NOT_A_GENERAL_CHAIN.test(text)) return 'cadena';
-  return MISC_WORDS.test(text) ? 'miscelaneos' : null;
-}
-
-/**
- * ¿Puede vender globos? Un mayorista entra si menciona globos o fiesta, si es una cadena de surtido
- * general o si vende misceláneos; un fabricante de bolsas o una ferretería no. Un decorador o agencia
- * de festejos entra aunque no venda al mayor.
- */
-export function balloonSegment(name: string, types: string[], wholesale: boolean): Segment | null {
-  const segment = wholesale ? wholesaleSegment(fold([name, ...types].join(' | '))) : null;
-  if (segment) return segment;
-  const decorator = types.some(type => DECORATOR_LABEL.test(fold(type))) || DECORATOR_NAME.test(fold(name));
-  return decorator ? 'decorador' : null;
-}
-
-const SEGMENT_NOTE: Record<Exclude<Segment, 'decorador'>, string> = {
-  globos: 'menciona globos',
-  fiesta: 'rubro de fiesta',
-  cadena: 'cadena o supermercado mayorista',
-  miscelaneos: 'vende misceláneos',
-};
-
-function describe(segment: Segment | null, wholesaleReason: string | null, types: string[]): string | null {
-  if (!segment) return wholesaleReason;
-  if (segment === 'decorador') return `Decorador o agencia de festejos${types[0] ? ` (Google: «${types[0]}»)` : ''}`;
-  return `${wholesaleReason} · ${SEGMENT_NOTE[segment]}`;
+/** El veredicto y su evidencia viajan en el motivo, que es lo que ve el operador. */
+function judged(finding: WholesalerFinding, { verdict, reason, sells }: Relevance): WholesalerFinding {
+  return {
+    ...finding,
+    verdict,
+    // Sin segmento no se lista; el dudoso sin evidencia queda al final, como surtido general.
+    segment: verdict === 'no_interesa' ? null : sells ?? 'miscelaneos',
+    signalReason: [`${VERDICT_LABEL[verdict]}: ${reason}`, finding.signalReason].filter(Boolean).join(' · '),
+  };
 }
 
 /** `gl=ve` solo ordena resultados; quien decide el país es la dirección o el prefijo del teléfono. */
@@ -113,7 +90,6 @@ export function toFinding(place: SerperPlace, city: string, category: string): W
   if (!place.cid || !name || !isInVenezuela(place)) return undefined;
   const types = [place.type, ...(place.types ?? [])].map(type => String(type ?? '').trim()).filter(Boolean);
   const { signal, reason } = wholesaleSignal(name, types);
-  const segment = balloonSegment(name, types, signal === 'probable');
   const rating = Number(place.rating);
   const reviews = Number(place.ratingCount);
   const website = String(place.website ?? '').trim();
@@ -130,14 +106,16 @@ export function toFinding(place: SerperPlace, city: string, category: string): W
     rating: Number.isFinite(rating) && rating > 0 && rating <= 5 ? rating : null,
     reviewCount: Number.isInteger(reviews) && reviews > 0 ? reviews : null,
     signal,
-    signalReason: describe(segment, reason, types),
-    segment,
+    signalReason: reason,
+    segment: null,
+    types,
   };
 }
 
 export async function searchWholesalers(
   input: { city: string; categories: string[] },
   search: (query: string, country: string) => Promise<SerperPlace[] | undefined> = searchSerperMaps,
+  assess: (business: RelevanceInput) => Promise<Relevance> = assessRelevance,
 ): Promise<WholesaleSearchResult> {
   const jobs = WHOLESALE_CATEGORIES
     .filter(category => input.categories.includes(category.name))
@@ -150,20 +128,19 @@ export async function searchWholesalers(
     responses.forEach((places, index) => {
       if (!places) { failedQueries += 1; return; }
       for (const place of places) {
-        const finding = toFinding(place, input.city, slice[index].category);
-        // Solo quien puede vender globos: el resto ni se guarda ni se cuenta.
-        if (!finding?.segment) continue;
-        const decorator = finding.segment === 'decorador';
-        if (decorator && !input.categories.includes(DECORATOR_CATEGORY)) continue;
-        const category = decorator ? DECORATOR_CATEGORY : slice[index].category;
+        const category = slice[index].category;
+        const finding = toFinding(place, input.city, category);
+        if (!finding) continue;
         const seen = byId.get(finding.placeId);
-        if (!seen) byId.set(finding.placeId, { ...finding, categories: [category] });
+        if (!seen) byId.set(finding.placeId, finding);
         else if (!seen.categories.includes(category)) seen.categories.push(category);
       }
     });
   }
+  const assessed = await inBatches([...byId.values()], PARALLEL_SITES, async finding => judged(finding, await assess(finding)));
   return {
-    findings: [...byId.values()],
+    findings: assessed.filter(finding => finding.verdict !== 'no_interesa'),
+    rejected: assessed.filter(finding => finding.verdict === 'no_interesa'),
     queries: jobs.length,
     failedQueries,
     credits: (jobs.length - failedQueries) * SERPER_MAPS_CREDITS,

@@ -10,3 +10,6 @@ dist/
 # El panel vive en su propio repo (marketplace-control-frontend). Si queda una
 # copia local en esta carpeta, que nunca se vuelva a trackear por accidente.
 /frontend/
+
+# Negocios exportados y su clasificación (datos reales).
+.negocios-*.json

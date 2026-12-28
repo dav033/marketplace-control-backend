@@ -1,20 +1,15 @@
-/** Los decoradores no venden al mayor: solo se traen cuando esta categoría está elegida. */
-export const DECORATOR_CATEGORY = 'Decoradores';
-
 /**
- * Qué se busca en Venezuela: quién puede vender globos. Salvo en decoradores, las consultas usan el
- * vocabulario con el que allí se anuncia la venta al por mayor ("mayorista", "distribuidora", "al
- * mayor"): sin él, Maps devuelve tiendas al detal.
+ * Qué se busca en Venezuela: quién vende globos o artículos de fiesta, para distribuir globos. Las
+ * consultas usan el vocabulario con el que allí se anuncian. Decoradores, supermercados y
+ * misceláneos no se buscan; lo que aun así aparezca lo filtra `wholesale-relevance.ts`.
  *
  * Ampliar la lista es añadir una entrada. Cada consulta gasta créditos de Serper, así que se quedan
  * en dos por categoría.
  */
 export const WHOLESALE_CATEGORIES: ReadonlyArray<{ name: string; queries: readonly string[] }> = [
-  { name: 'Globos al mayor', queries: ['globos al mayor', 'distribuidora de globos mayorista'] },
+  { name: 'Globos al mayor', queries: ['globos al mayor', 'distribuidora de globos'] },
   { name: 'Fiesta, cotillón y piñatería', queries: ['mayorista de artículos para fiestas', 'distribuidora de cotillón y piñatería al mayor'] },
-  { name: 'Misceláneos y variedades', queries: ['mayorista de misceláneos y quincallería', 'distribuidora de variedades y bazar al mayor'] },
-  { name: 'Cadenas mayoristas', queries: ['cadena de tiendas mayoristas', 'hipermercado mayorista'] },
-  { name: DECORATOR_CATEGORY, queries: ['decoración con globos para eventos', 'decoradores de fiestas y eventos'] },
+  { name: 'Tiendas de globos y fiesta', queries: ['tienda de globos y artículos para fiestas', 'piñatería y cotillón'] },
 ];
 
 /** Sugerencias del selector; el operador puede escribir otra ciudad. */
