@@ -39,15 +39,7 @@ $$;
 
 COMMIT;
 
--- Contestadores automáticos y respaldo por correo.
+-- Contestadores automáticos.
 BEGIN;
-ALTER TABLE marketplace.distributor_leads
-  ADD COLUMN IF NOT EXISTS auto_replies smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS email_status text CHECK (email_status IN ('sending','sent','failed','unknown')),
-  ADD COLUMN IF NOT EXISTS email_to text,
-  ADD COLUMN IF NOT EXISTS email_attempts smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS email_claimed_at timestamptz,
-  ADD COLUMN IF NOT EXISTS email_sent_at timestamptz,
-  -- Falso en todo lo enviado antes de encender el respaldo: eso nunca recibe correo.
-  ADD COLUMN IF NOT EXISTS email_armed boolean NOT NULL DEFAULT false;
+ALTER TABLE marketplace.distributor_leads ADD COLUMN IF NOT EXISTS auto_replies smallint NOT NULL DEFAULT 0;
 COMMIT;

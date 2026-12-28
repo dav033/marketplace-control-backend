@@ -1,6 +1,5 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
 import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
-import { emailOutreach, emailSettings } from './distributor-email';
 import { CLOSING, GOODBYE, closingMessage, distributorTurn } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
@@ -17,8 +16,8 @@ const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
 const autoReplyEnabled = () => env('DISTRIBUTOR_AUTO_REPLY_ENABLED') === 'true';
 
 /** Qué envíos automáticos hay tras la presentación. */
-export async function distributorFollowUp(): Promise<DistributorFollowUp> {
-  return { auto_reply_enabled: autoReplyEnabled(), email_fallback: await emailOutreach() };
+export function distributorFollowUp(): DistributorFollowUp {
+  return { auto_reply_enabled: autoReplyEnabled() };
 }
 
 /** La presentación y si Meta ya deja enviarla. */
@@ -113,7 +112,7 @@ async function inviteOne(item: InviteItem, testNumber?: string): Promise<string 
 
   const leadId = testNumber
     ? await reserveTestInvitation(waId, item.business, row.city, INTRO_BODY)
-    : await reserveInvitation(item.id, waId, INTRO_BODY, emailSettings().enabled);
+    : await reserveInvitation(item.id, waId, INTRO_BODY);
   if (!leadId) return 'Ese negocio o ese número ya está registrado.';
   try {
     await sendTemplate(waId, INTRO_TEMPLATE, template.language, [], { exact: Boolean(testNumber) });

@@ -6,7 +6,7 @@
 export type AutoReply = { kind: 'greeting' | 'away' } | { kind: 'menu'; option?: string };
 
 /** Lo único que se le pide a un contestador, una sola vez. */
-export const ASK_PURCHASING = '¡Gracias! Somos Sempertex, fabricantes de globos. ¿Podrían comunicarnos con la persona encargada de compras o distribución?';
+export const ASK_PURCHASING = 'Hola, somos Sempertex. ¿Podrían comunicarnos con la persona encargada de compras o distribución?';
 
 /** Menos que esto lo escribe una persona. */
 const MIN_LENGTH = 40;

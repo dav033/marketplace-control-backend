@@ -179,35 +179,13 @@ export type DistributorLead = {
   human_replied: boolean;
   /** Llegó al menos una respuesta automática. */
   auto_reply_seen: boolean;
-  /** `null` si no se le envió la presentación (o es una prueba). */
-  email_fallback: DistributorEmailFallback | null;
-};
-
-export type DistributorEmailFallback = {
-  state: 'pending' | 'sent' | 'not_possible' | 'not_needed';
-  reason: 'waiting' | 'disabled' | 'unconfigured' | 'queued' | 'retrying' | 'sending' | 'no_email' | 'unconfirmed_email'
-    | 'duplicate_email' | 'send_failed' | 'delivery_unknown' | 'human_replied' | 'opted_out'
-    | 'before_activation' | 'not_relevant' | null;
-  /** Desde cuándo puede salir; solo en `pending` sin envío en curso. */
-  due_at: string | null;
-  sent_at: string | null;
-  to: string | null;
-};
-
-export type DistributorEmailSettings = {
-  enabled: boolean;
-  configured: boolean;
-  after_hours: number;
-  daily_limit: number;
-  remaining: number;
-  include_unconfirmed: boolean;
 };
 
 /** La presentación (sin huecos), si Meta ya deja enviarla y el cupo de invitaciones. */
 export type DistributorOutreach = { message: string; approved: boolean; dailyLimit: number; remaining: number };
 
 /** `follow_up` en `GET /api/v1/wholesalers`. */
-export type DistributorFollowUp = { auto_reply_enabled: boolean; email_fallback: DistributorEmailSettings };
+export type DistributorFollowUp = { auto_reply_enabled: boolean };
 
 export type WholesaleCatalog = {
   cities: string[];

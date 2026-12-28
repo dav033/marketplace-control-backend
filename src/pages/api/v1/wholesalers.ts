@@ -16,7 +16,7 @@ export const GET: APIRoute = async ({ request }) => {
   try {
     return json({
       wholesalers: await listWholesalers(), catalog, outreach: await distributorOutreach(),
-      follow_up: await distributorFollowUp(),
+      follow_up: distributorFollowUp(),
       contact_search: { running: isContactJobRunning(), pending: await countPendingContacts() },
     });
   } catch (error) {
