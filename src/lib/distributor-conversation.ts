@@ -1,6 +1,6 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
 import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
-import { emailOutreach } from './distributor-email';
+import { emailOutreach, emailSettings } from './distributor-email';
 import { CLOSING, GOODBYE, closingMessage, distributorTurn } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
@@ -113,7 +113,7 @@ async function inviteOne(item: InviteItem, testNumber?: string): Promise<string 
 
   const leadId = testNumber
     ? await reserveTestInvitation(waId, item.business, row.city, INTRO_BODY)
-    : await reserveInvitation(item.id, waId, INTRO_BODY);
+    : await reserveInvitation(item.id, waId, INTRO_BODY, emailSettings().enabled);
   if (!leadId) return 'Ese negocio o ese número ya está registrado.';
   try {
     await sendTemplate(waId, INTRO_TEMPLATE, template.language, [], { exact: Boolean(testNumber) });

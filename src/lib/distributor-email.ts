@@ -5,7 +5,8 @@
 import type { DistributorEmailFallback, DistributorEmailSettings, WholesalerContact } from './contract';
 import { query } from './db';
 import { ABOUT_URL, shortBusinessName } from './distributor-intro';
-import { isMailAddress, MailError, sendSmtp, type Mail, type SmtpConfig } from './smtp-send';
+import { sendGraph } from './graph-send';
+import { isMailAddress, MailError, sendSmtp, type Mail } from './smtp-send';
 
 const env = (name: string): string => String(import.meta.env?.[name as keyof ImportMetaEnv] ?? process.env[name] ?? '').trim();
 
@@ -13,9 +14,18 @@ const MAX_DAILY = 20;
 const MAX_ATTEMPTS = 3;
 const INTERVAL_MS = 5 * 60_000;
 
-function smtpConfig(): SmtpConfig | null {
+/** Con cualquier variable de Graph puesta manda Graph (incompleta = sin configurar); si no, SMTP. */
+function mailer(): MailSender | null {
+  const graph = ['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'MAILBOX'].map(name => env(`DISTRIBUTOR_GRAPH_${name}`));
+  if (graph.some(Boolean)) {
+    const [tenantId, clientId, clientSecret, mailbox] = graph;
+    return tenantId && clientId && clientSecret && isMailAddress(mailbox)
+      ? mail => sendGraph({ tenantId, clientId, clientSecret, mailbox }, mail) : null;
+  }
   const [host, user, pass, from] = ['DISTRIBUTOR_SMTP_HOST', 'DISTRIBUTOR_SMTP_USER', 'DISTRIBUTOR_SMTP_PASS', 'DISTRIBUTOR_EMAIL_FROM'].map(env);
-  return host && user && pass && isMailAddress(from) ? { host, port: Number(env('DISTRIBUTOR_SMTP_PORT') || 465), user, pass, from } : null;
+  if (!host || !user || !pass || !isMailAddress(from)) return null;
+  const config = { host, port: Number(env('DISTRIBUTOR_SMTP_PORT') || 465), user, pass, from };
+  return mail => sendSmtp(config, mail);
 }
 
 export function emailSettings(): Omit<DistributorEmailSettings, 'remaining'> {
@@ -23,7 +33,7 @@ export function emailSettings(): Omit<DistributorEmailSettings, 'remaining'> {
   const limit = Number(env('DISTRIBUTOR_EMAIL_DAILY_LIMIT') || MAX_DAILY);
   return {
     enabled: env('DISTRIBUTOR_EMAIL_FALLBACK_ENABLED') === 'true',
-    configured: smtpConfig() !== null,
+    configured: mailer() !== null,
     after_hours: Number.isFinite(hours) && hours > 0 ? hours : 4,
     // Un valor ilegible cierra el envío.
     daily_limit: Number.isInteger(limit) && limit >= 0 ? Math.min(limit, MAX_DAILY) : 0,
@@ -55,7 +65,9 @@ export async function emailOutreach(): Promise<DistributorEmailSettings> {
 /** Alguien escribió y no era un contestador. Lo anterior a la detección no tiene marca: cuenta como persona. */
 export const HUMAN_REPLIED = `EXISTS (SELECT 1 FROM jsonb_array_elements(l.transcript) e WHERE e->>'from' = 'them' AND e->>'auto' IS DISTINCT FROM 'true')`;
 
-const ELIGIBLE = `l.status = 'invited' AND l.invited_at IS NOT NULL AND NOT l.is_test AND NOT ${HUMAN_REPLIED}
+/** `email_armed`: la presentación salió con el respaldo ya encendido. Lo anterior nunca recibe correo. */
+const ELIGIBLE = `l.status = 'invited' AND l.invited_at IS NOT NULL AND l.email_armed AND NOT l.is_test AND NOT ${HUMAN_REPLIED}
+  AND EXISTS (SELECT 1 FROM marketplace.wholesalers v WHERE v.wholesaler_id = l.wholesaler_id AND v.verdict = 'interesa')
   AND NOT EXISTS (SELECT 1 FROM marketplace.whatsapp_suppressions s WHERE s.wa_id = l.wa_id)
   AND (l.email_status IS NULL OR (l.email_status = 'failed' AND l.email_attempts < ${MAX_ATTEMPTS} AND l.email_claimed_at < now() - interval '1 hour'))`;
 
@@ -80,8 +92,7 @@ export type MailSender = (mail: Mail) => Promise<void>;
 
 async function sendPending(sender?: MailSender): Promise<number> {
   const settings = emailSettings();
-  const config = smtpConfig();
-  const send = sender ?? (config ? (mail: Mail) => sendSmtp(config, mail) : null);
+  const send = sender ?? mailer();
   // Sin buzón no se reserva nada: todo sigue pendiente.
   if (!settings.enabled || !send) return 0;
   const due = await query<{ lead_id: string; display_name: string; city: string; contacts: WholesalerContact[] }>(
@@ -147,7 +158,7 @@ export function startEmailFallbackTimer(): void {
 
 export type FallbackRow = {
   invited_at: string | null; is_test: boolean; status: string; human_replied: boolean; suppressed: boolean;
-  email_status: string | null; email_sent_at: string | null; email_to: string | null; email_attempts: number; email_taken: string[];
+  email_status: string | null; email_sent_at: string | null; email_to: string | null; email_attempts: number; email_taken: string[]; email_armed: boolean; relevant: boolean;
 };
 
 /** En qué está el correo de un negocio, para el panel. `null` si nunca se le envió la presentación. */
@@ -160,6 +171,8 @@ export function fallbackState(row: FallbackRow, contacts: WholesalerContact[], s
   if (row.email_status === 'unknown') return of('not_possible', 'delivery_unknown');
   if (row.suppressed || row.status === 'declined') return of('not_needed', 'opted_out');
   if (row.human_replied || row.status !== 'invited') return of('not_needed', 'human_replied');
+  if (!row.email_armed) return of('not_needed', 'before_activation');
+  if (!row.relevant) return of('not_needed', 'not_relevant');
   if (row.email_status === 'failed' && row.email_attempts >= MAX_ATTEMPTS) return of('not_possible', 'send_failed');
   const to = pickEmail(contacts, settings.include_unconfirmed);
   if (!to) return of('not_possible', pickEmail(contacts, true) ? 'unconfirmed_email' : 'no_email');

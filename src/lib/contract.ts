@@ -186,7 +186,8 @@ export type DistributorLead = {
 export type DistributorEmailFallback = {
   state: 'pending' | 'sent' | 'not_possible' | 'not_needed';
   reason: 'waiting' | 'disabled' | 'unconfigured' | 'queued' | 'retrying' | 'sending' | 'no_email' | 'unconfirmed_email'
-    | 'duplicate_email' | 'send_failed' | 'delivery_unknown' | 'human_replied' | 'opted_out' | null;
+    | 'duplicate_email' | 'send_failed' | 'delivery_unknown' | 'human_replied' | 'opted_out'
+    | 'before_activation' | 'not_relevant' | null;
   /** Desde cuándo puede salir; solo en `pending` sin envío en curso. */
   due_at: string | null;
   sent_at: string | null;

@@ -102,14 +102,14 @@ export async function invitationsInLastDay(): Promise<number> {
 }
 
 /** Reserva la invitación antes de enviarla: dos clics no mandan dos mensajes. */
-export async function reserveInvitation(wholesalerId: string, waId: string, message: string): Promise<string | undefined> {
+export async function reserveInvitation(wholesalerId: string, waId: string, message: string, emailArmed: boolean): Promise<string | undefined> {
   const result = await query<{ lead_id: string }>(
-    `INSERT INTO marketplace.distributor_leads (wholesaler_id, wa_id, business_name, city, phone, status, invited_at, transcript)
-     SELECT wholesaler_id, $2, display_name, city, phone, 'invited', now(),
+    `INSERT INTO marketplace.distributor_leads (wholesaler_id, wa_id, business_name, city, phone, status, invited_at, email_armed, transcript)
+     SELECT wholesaler_id, $2, display_name, city, phone, 'invited', now(), $4::boolean,
             jsonb_build_array(jsonb_build_object('from', 'us', 'text', $3::text, 'at', now()))
      FROM marketplace.wholesalers WHERE wholesaler_id = $1
      ON CONFLICT DO NOTHING RETURNING lead_id`,
-    [wholesalerId, waId, message],
+    [wholesalerId, waId, message, emailArmed],
   );
   return result.rows[0]?.lead_id;
 }

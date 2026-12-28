@@ -63,7 +63,8 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
               'auto_reply_seen', l.transcript @> '[{"auto": true}]'::jsonb,
               'suppressed', EXISTS (SELECT 1 FROM marketplace.whatsapp_suppressions s WHERE s.wa_id = l.wa_id),
               'email_status', l.email_status, 'email_sent_at', l.email_sent_at, 'email_to', l.email_to,
-              'email_attempts', l.email_attempts,
+              'email_attempts', l.email_attempts, 'email_armed', l.email_armed,
+              'relevant', COALESCE(w.verdict = 'interesa', false),
               'email_taken', ARRAY(SELECT o.email_to FROM marketplace.distributor_leads o
                 WHERE o.lead_id <> l.lead_id AND o.email_to IS NOT NULL AND o.email_status IN ('sending','sent','unknown'))) END AS lead
      FROM marketplace.wholesalers w
