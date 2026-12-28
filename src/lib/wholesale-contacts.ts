@@ -317,7 +317,7 @@ async function classify(found: Found, group: Group, run: ContactRun, visit: Visi
     if (mx === false) continue; // el dominio no recibe correo
     const url = parseUrl(item.source)!;
     const own = isOwnSite(url, group) || item.via === 'Linktree';
-    let level: Level = own ? 'B' : 'C';
+    let level: WholesalerContact['level'] = own ? 'B' : 'C';
     let reason = own ? `publicado en ${item.via}` : `en ${item.via}, página de un tercero confirmada como este negocio`;
     if (item.seen === 'extracto') {
       const page = SOCIAL_HOSTS.test(url.hostname) || LINKTREE_HOST.test(url.hostname) ? undefined : await visit(url);
