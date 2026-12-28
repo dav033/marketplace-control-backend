@@ -43,6 +43,11 @@ const BALLOON_NAME = /globo(?!s? aerostatic)|balloon/;
 const BALLOON_TYPE = /tienda de globos|mayorista de globos/;
 const PARTY_NAME = /\bparty\b|pinat|cotillon|confeti|articulos (de|para) (fiesta|festej|cumpleanos)|desechables, fiestas/;
 const PARTY_TYPE = /articulos de fiesta|proveedor de pinatas/;
+/** «Piñatas Fulano» suele ser quien las fabrica, salvo que además se presente como comercio. */
+const PINATA_NAME = /pinata/;
+const PINATA_SHOP_NAME = /pinateria|cotillon|party|distribu|mayorist|al mayor|tienda/;
+/** Comida para fiestas: que Google la llame tienda de fiesta no basta. */
+const FOOD_NAME = /pasapalo/;
 
 /** En plural: «globo» suelto suele ser una lámpara; «globos oculares» o «terráqueos» no cuentan. */
 const BALLOON_TEXT = /\bglobos\b(?! (oculares|terraqueos|aerostaticos))|\bballoons\b/;
@@ -122,9 +127,8 @@ export async function assessRelevance(input: RelevanceInput, fetcher: PageFetche
   if ((OFF_TYPE.test(primary) || OFF_NAME.test(name)) && !balloonName && !partyName) return no(`rubro ajeno (tipo en Maps: ${label || 'sin tipo'})`);
 
   if (balloonName) return { verdict: 'interesa', reason: 'su nombre habla de globos', sells: 'globos' };
-  if (BALLOON_TYPE.test(primary)) return { verdict: 'interesa', reason: `tipo en Maps: ${label}`, sells: 'globos' };
-  if (partyName) return { verdict: 'interesa', reason: 'su nombre indica fiesta, cotillón o piñatería', sells: 'fiesta' };
-  if (PARTY_TYPE.test(primary)) return { verdict: 'interesa', reason: `tipo en Maps: ${label}`, sells: 'fiesta' };
+  const pinataOnly = PINATA_NAME.test(name) && !PINATA_SHOP_NAME.test(name) && !/articulos de fiesta/.test(primary) && !BALLOON_TYPE.test(primary);
+  if (partyName && !pinataOnly) return { verdict: 'interesa', reason: 'su nombre indica fiesta, cotillón o piñatería', sells: 'fiesta' };
 
   const site: Site = input.websiteUrl ? await readSite(input.websiteUrl, fetcher) : { readable: false, sells: null };
   if (site.sells === 'globos') return { verdict: 'interesa', reason: 'vende globos según su web', sells: 'globos' };
@@ -132,6 +136,14 @@ export async function assessRelevance(input: RelevanceInput, fetcher: PageFetche
 
   const web = site.readable ? 'su web no menciona globos ni fiesta en las páginas leídas'
     : input.websiteUrl ? 'su web no se pudo leer' : 'sin web';
+  if (pinataOnly) return { verdict: 'dudoso', reason: `su nombre solo habla de piñatas; ${web}`, sells: 'fiesta' };
+  // El tipo de Maps vale cuando nada lo contradice: una web leída que no habla de ello pesa más.
+  const byType = BALLOON_TYPE.test(primary) ? 'globos' : PARTY_TYPE.test(primary) ? 'fiesta' : null;
+  if (byType) {
+    if (site.readable) return { verdict: 'dudoso', reason: `tipo en Maps: ${label}, pero ${web}`, sells: null };
+    if (FOOD_NAME.test(name)) return { verdict: 'dudoso', reason: `su nombre habla de comida; ${web}`, sells: null };
+    return { verdict: 'interesa', reason: `tipo en Maps: ${label}`, sells: byType };
+  }
   // Indicios secundarios: un segundo tipo de Maps o una palabra de fiesta en el nombre.
   if (typed(BALLOON_TYPE) || typed(PARTY_TYPE)) return { verdict: 'dudoso', reason: `Maps lo marca también como fiesta o globos; ${web}`, sells: 'fiesta' };
   if (/fiesta|cumplea/.test(name)) return { verdict: 'dudoso', reason: `su nombre habla de fiesta; ${web}`, sells: 'fiesta' };
