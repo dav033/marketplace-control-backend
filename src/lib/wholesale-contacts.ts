@@ -371,7 +371,7 @@ export function groupBusinesses<B extends Business>(businesses: B[]): Group<B>[]
  * antes de pagar. `complete` es falso si la búsqueda hacía falta y no llegó a correr o falló: lo
  * gratis vale, pero el negocio sigue pendiente. Un sitio que bloquea cuenta como leído.
  */
-export async function findContacts(group: Group, run: ContactRun, paid: () => Promise<boolean>): Promise<{ contacts: WholesalerContact[]; complete: boolean }> {
+export async function findContacts(group: Group, run: ContactRun, paid: () => Promise<boolean>): Promise<{ contacts: WholesalerContact[]; complete: boolean; rejected?: boolean }> {
   const found = emptyFound();
   const visit = visitor(run);
   await readWebsite(found, group, visit);
@@ -383,7 +383,7 @@ export async function findContacts(group: Group, run: ContactRun, paid: () => Pr
   if (!search || !(await paid())) return { contacts, complete: false };
   await sleep(250); // Serper admite 5 consultas por segundo.
   const answer = await search(`"${group.name}" ${group.cities[0] ?? 'Venezuela'} ("@gmail.com" OR "@hotmail.com") distribuidor`, 've', paid);
-  if (!answer) return { contacts, complete: false };
+  if (!answer) return { contacts, complete: false, ...(answer === null ? { rejected: true } : {}) };
   await readResults(found, answer, group, visit, 'búsqueda: correo gratuito y redes');
   return { contacts: await classify(found, group, run, visit), complete: true };
 }

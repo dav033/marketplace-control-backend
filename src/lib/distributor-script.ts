@@ -54,9 +54,20 @@ export function parseYesNo(text: string): 'si' | 'no' | null {
   return YES.test(plain) ? 'si' : null;
 }
 
+/** Un «no» o un «sí» claro al empezar, aunque detrás vengan frases hechas. */
+export function leadingAnswer(text: string): 'si' | 'no' | null {
+  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/^[^a-z]*((hola|buen(as|os)( (dias|tardes|noches))?)\b[^a-z]*)?/, '');
+  const tail = String.raw`(?=\s*([,.;:!]|$)|\s+(gracias|claro|(me|nos) interesa|(estoy|estamos) interesad))`;
+  if (new RegExp(`^(no${tail}|negativo\\b)`).test(plain)) return 'no';
+  return new RegExp(`^si+${tail}`).test(plain) ? 'si' : null;
+}
+
 /** Qué se contesta y en qué queda el contacto. `reply: null` es no contestar. */
 export function distributorTurn(lead: LeadProgress, text: string, closing = CLOSING): Turn {
-  const answer = parseYesNo(text);
+  // Ante la presentación también vale el «no, gracias…» largo; en las preguntas se guarda lo que diga.
+  const opening = lead.status === 'invited' || lead.status === 'declined';
+  const answer = parseYesNo(text) ?? (opening && !text.includes('?') ? leadingAnswer(text) : null);
   const silent: Turn = { status: lead.status, step: lead.step, retries: lead.retries, reply: null };
 
   // Ya está en manos de un asesor: no se le responde en automático, salvo que mande su correo.

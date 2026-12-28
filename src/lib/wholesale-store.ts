@@ -117,6 +117,10 @@ export async function markWholesalersPaid(ids: string[]): Promise<void> {
   await query('UPDATE marketplace.wholesalers SET contacts_paid_at = COALESCE(contacts_paid_at, now()) WHERE wholesaler_id = ANY($1::uuid[])', [ids]);
 }
 
+export async function unmarkWholesalersPaid(ids: string[]): Promise<void> {
+  await query('UPDATE marketplace.wholesalers SET contacts_paid_at = NULL WHERE wholesaler_id = ANY($1::uuid[])', [ids]);
+}
+
 export async function countPendingContacts(): Promise<number> {
   const result = await query<{ pending: number }>(
     `SELECT count(*)::int AS pending FROM marketplace.wholesalers WHERE verdict = 'interesa' AND contacts_checked_at IS NULL`,

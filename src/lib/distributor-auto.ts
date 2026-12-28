@@ -3,6 +3,8 @@
  * deterministas y ante la duda es una persona: perder a alguien que contestó es peor que no ver un bot.
  */
 
+import { leadingAnswer, parseYesNo } from './distributor-script.ts';
+
 export type AutoReply = { kind: 'greeting' | 'away' } | { kind: 'menu'; option?: string };
 
 /** Lo único que se le pide a un contestador, una sola vez. */
@@ -54,7 +56,8 @@ function menu(plain: string): AutoReply | null {
 /** `null`: lo escribió una persona, o no hay forma de saberlo. */
 export function detectAutoReply(text: string): AutoReply | null {
   const plain = fold(text.trim());
-  if (plain.length < MIN_LENGTH) return null;
+  // Lo que el guion lee como sí o no lo dijo una persona, siga la frase que siga.
+  if (plain.length < MIN_LENGTH || parseYesNo(text) || leadingAnswer(text)) return null;
   const options = menu(plain);
   if (options) return options;
   const flat = plain.replace(/[*_~]/g, '').replace(/\s+/g, ' ');
