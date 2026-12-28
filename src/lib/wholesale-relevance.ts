@@ -39,6 +39,8 @@ const OFF_NAME = /ferreter|iluminacion|lampazo|escobas/;
 /** Rubros que casi nunca venden globos: solo los salva lo que diga su web o su nombre. */
 const UNLIKELY_TYPE = /confiteria|frutos secos|pasteleria|panaderia|papel|plastico|acrilico|joyeria|hosteleria|oficina|escolar/;
 
+/** Categoría de Maps de quien arma figuras y decoraciones con globos: es decorador, no tienda. */
+const BALLOON_ARTIST_TYPE = /profesional de los globos|artista de globos/;
 const BALLOON_NAME = /globo(?!s? aerostatic)|balloon/;
 const BALLOON_TYPE = /tienda de globos|mayorista de globos/;
 const PARTY_NAME = /\bparty\b|pinat|cotillon|confeti|articulos (de|para) (fiesta|festej|cumpleanos)|desechables, fiestas/;
@@ -118,6 +120,13 @@ export async function assessRelevance(input: RelevanceInput, fetcher: PageFetche
 
   if (FLORIST.test(primary) || (FLORIST.test(name) && !shop)) return no(FLORIST.test(primary) ? `tipo en Maps: ${label}` : 'floristería según su nombre');
   if (DECORATOR_NAME.test(name) && !shop) return no('decorador o agencia de festejos según su nombre');
+  if (BALLOON_ARTIST_TYPE.test(primary) && !shop && !partyName) {
+    return { verdict: 'dudoso', reason: `tipo en Maps: ${label} (suele ser decorador)`, sells: 'globos' };
+  }
+  // «Globos» en el nombre no basta si Maps dice que presta un servicio de fiestas.
+  if (PARTY_SERVICE_TYPE.test(primary) && balloonName && !shop && !partyName) {
+    return { verdict: 'dudoso', reason: `tipo en Maps: ${label} (suele ser decorador)`, sells: 'globos' };
+  }
   if (SERVICE_TYPE.test(primary) && !shop) {
     if (!PARTY_SERVICE_TYPE.test(primary)) return no(`tipo en Maps: ${label} (servicio, no venta)`);
     if (!balloonName && !partyName) return no(`tipo en Maps: ${label}, y el nombre no indica tienda`);

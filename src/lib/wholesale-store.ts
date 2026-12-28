@@ -61,7 +61,8 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
      FROM marketplace.wholesalers w
      LEFT JOIN marketplace.distributor_leads l ON l.wholesaler_id = w.wholesaler_id
      -- Lo que no interesa no se lista, salvo que ya haya conversación o el operador lo marcara.
-     WHERE (w.segment IS NOT NULL AND w.verdict IS DISTINCT FROM 'no_interesa')
+     -- Ya juzgado manda el veredicto; «segment» solo decide mientras no lo está.
+     WHERE w.verdict IN ('interesa', 'dudoso') OR (w.verdict IS NULL AND w.segment IS NOT NULL)
         OR l.lead_id IS NOT NULL OR (w.verdict = 'no_interesa' AND w.status = 'interested')
      ORDER BY (l.status = 'to_contact') DESC NULLS LAST, (w.status = 'interested') DESC,
               array_position(ARRAY['globos','fiesta','cadena','miscelaneos','decorador'], w.segment),
