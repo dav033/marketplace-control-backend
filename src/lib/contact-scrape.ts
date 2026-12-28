@@ -78,7 +78,7 @@ function sharesRoot(emailDomain: string, siteHost: string): boolean {
 }
 
 /** Entre varios correos, el del propio dominio del negocio vale más que un gmail suelto. */
-function pickBestEmail(emails: string[], host: string): string | undefined {
+export function pickBestEmail(emails: string[], host: string): string | undefined {
   const unique = [...new Set(emails.map(e => e.toLowerCase()))].filter(isPlausibleEmail);
   if (!unique.length) return undefined;
   const bareHost = host.replace(/^www\./, '');
@@ -97,7 +97,7 @@ function pickBestEmail(emails: string[], host: string): string | undefined {
   return pool[0];
 }
 
-function pickInstagram(html: string): string | undefined {
+export function pickInstagram(html: string): string | undefined {
   INSTAGRAM_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = INSTAGRAM_RE.exec(html)) !== null) {
@@ -109,8 +109,8 @@ function pickInstagram(html: string): string | undefined {
   return undefined;
 }
 
-/** Estado HTTP y HTML de una página; `html` vacío cuando no es legible (error, bloqueo o no es HTML). */
-export async function fetchPage(url: string, timeoutMs = 8000): Promise<{ status: number; html: string }> {
+/** Estado HTTP, HTML y URL final de una página; `html` vacío cuando no es legible (error, bloqueo o no es HTML). */
+export async function fetchPage(url: string, timeoutMs = 8000, maxChars = 600_000): Promise<{ status: number; html: string; url?: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -125,7 +125,7 @@ export async function fetchPage(url: string, timeoutMs = 8000): Promise<{ status
     });
     const type = response.headers.get('content-type') ?? '';
     if (!response.ok || (!type.includes('html') && !type.includes('text'))) return { status: response.status, html: '' };
-    return { status: response.status, html: (await response.text()).slice(0, 600_000) };
+    return { status: response.status, html: (await response.text()).slice(0, maxChars), url: response.url };
   } catch {
     return { status: 0, html: '' };
   } finally {
