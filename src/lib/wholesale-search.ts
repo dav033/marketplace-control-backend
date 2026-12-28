@@ -25,6 +25,7 @@ export type WholesalerFinding = {
   /** Todos los tipos de Maps; `googleType` es el primero. */
   types: string[];
   verdict?: Verdict;
+  verdictReason?: string;
 };
 
 /** Qué vende. `cadena` y `decorador` ya no se buscan, pero siguen en lo guardado. */
@@ -73,6 +74,7 @@ function judged(finding: WholesalerFinding, { verdict, reason, sells }: Relevanc
   return {
     ...finding,
     verdict,
+    verdictReason: reason,
     // Sin segmento no se lista; el dudoso sin evidencia queda al final, como surtido general.
     segment: verdict === 'no_interesa' ? null : sells ?? 'miscelaneos',
     signalReason: [`${VERDICT_LABEL[verdict]}: ${reason}`, finding.signalReason].filter(Boolean).join(' · '),

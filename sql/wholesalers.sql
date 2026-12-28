@@ -40,6 +40,14 @@ UPDATE marketplace.wholesalers SET segment = CASE
   END
 WHERE segment IS NULL AND signal = 'probable';
 
+-- Veredicto de relevancia y contactos hallados. Los llena el trabajo en segundo plano; una búsqueda
+-- posterior no toca `contacts`.
+ALTER TABLE marketplace.wholesalers
+  ADD COLUMN IF NOT EXISTS verdict text CHECK (verdict IN ('interesa','dudoso','no_interesa')),
+  ADD COLUMN IF NOT EXISTS verdict_reason text,
+  ADD COLUMN IF NOT EXISTS contacts jsonb NOT NULL DEFAULT '[]',
+  ADD COLUMN IF NOT EXISTS contacts_checked_at timestamptz;
+
 -- El despliegue aplica este archivo como `postgres`: sin cambiar el dueño, la aplicación no podría
 -- leer la tabla recién creada.
 DO $$

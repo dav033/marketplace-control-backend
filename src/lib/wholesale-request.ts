@@ -6,7 +6,8 @@ export type WholesaleRequest =
   | { action: 'search'; city: string; categories: string[] }
   | { action: 'status'; id: string; status: WholesalerStatus }
   | { action: 'invite'; items: InviteItem[]; testNumber?: string }
-  | { action: 'to_contact'; id: string; value: boolean };
+  | { action: 'to_contact'; id: string; value: boolean }
+  | { action: 'find_contacts' };
 
 const STATUSES: readonly string[] = ['new', 'interested', 'discarded'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +22,7 @@ export function parseWholesaleRequest(body: unknown): WholesaleRequest | { error
     if (!UUID.test(id) || !STATUSES.includes(status)) return { error: 'Mayorista o estado no válido.' };
     return { action: 'status', id, status: status as WholesalerStatus };
   }
+  if (payload.action === 'find_contacts') return { action: 'find_contacts' };
   if (payload.action === 'invite') return parseInvite(payload);
   if (payload.action === 'to_contact') {
     const id = String(payload.id ?? '');

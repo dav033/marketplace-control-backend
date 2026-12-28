@@ -145,10 +145,27 @@ export type Wholesaler = {
   signal: WholesaleSignal;
   signal_reason: string | null;
   status: WholesalerStatus;
+  /** `null`: sin juzgar, o no interesa pero se lista porque hay conversación o el operador lo marcó. */
+  verdict: 'interesa' | 'dudoso' | null;
+  verdict_reason: string | null;
+  /** Mejores primero. */
+  contacts: WholesalerContact[];
+  contacts_checked_at: string | null;
   /** Captación como distribuidor; `null` si todavía no se ha empezado. */
   lead: DistributorLead | null;
   /** Nombre corto del negocio; el operador lo revisa antes de enviar. */
   intro: { business: string };
+};
+
+export type WholesalerContact = {
+  kind: 'correo' | 'whatsapp';
+  value: string;
+  level: 'A' | 'B' | 'C';
+  reason: string;
+  /** URL de la página. */
+  source: string;
+  via: string;
+  person?: string;
 };
 
 export type DistributorLead = {
