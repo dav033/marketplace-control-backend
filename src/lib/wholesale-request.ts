@@ -57,7 +57,7 @@ function parseInvite(payload: Record<string, unknown>): WholesaleRequest | { err
     if ('kind' in raw || 'detail' in raw) return { error: 'El envío cambió. Recarga la página y vuelve a intentarlo.' };
     const business = text(raw.business);
     if (business.length < 2 || business.length > 80) return { error: 'Revisa el nombre del negocio (máximo 80 letras).' };
-    items.push({ id, business });
+    items.push({ id, business, ...(typeof raw.phone === 'string' ? { phone: raw.phone } : {}) });
   }
   const testNumber = String(payload.testNumber ?? '').trim();
   return { action: 'invite', items, ...(testNumber ? { testNumber } : {}) };

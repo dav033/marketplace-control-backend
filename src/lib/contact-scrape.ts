@@ -1,3 +1,5 @@
+import { publicFetch } from './public-fetch';
+
 /**
  * Extrae correo e Instagram del sitio web del proveedor, leyendo la página.
  *
@@ -114,18 +116,14 @@ export async function fetchPage(url: string, timeoutMs = 8000, maxChars = 600_00
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: {
+    const { response, url: finalUrl } = await publicFetch(url, {
         'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
         'accept': 'text/html,application/xhtml+xml',
         'accept-language': 'es-CO,es;q=0.9',
-      },
-    });
+    }, controller.signal);
     const type = response.headers.get('content-type') ?? '';
     if (!response.ok || (!type.includes('html') && !type.includes('text'))) return { status: response.status, html: '' };
-    return { status: response.status, html: (await response.text()).slice(0, maxChars), url: response.url };
+    return { status: response.status, html: (await response.text()).slice(0, maxChars), url: finalUrl };
   } catch {
     return { status: 0, html: '' };
   } finally {
@@ -137,16 +135,12 @@ async function fetchText(url: string, timeoutMs: number): Promise<string | undef
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: {
+    const { response } = await publicFetch(url, {
         // Sin un user agent de navegador muchos sitios responden 403 y perdemos un candidato bueno.
         'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
         'accept': 'text/html,application/xhtml+xml',
         'accept-language': 'es-CO,es;q=0.9',
-      },
-    });
+    }, controller.signal);
     if (!response.ok) return undefined;
     const type = response.headers.get('content-type') ?? '';
     if (!type.includes('html') && !type.includes('text')) return undefined;

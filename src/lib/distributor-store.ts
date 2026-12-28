@@ -1,4 +1,5 @@
-import { query } from './db';
+import type { PoolClient } from 'pg';
+import { pool, query } from './db';
 import type { LeadProgress, Turn } from './distributor-script';
 
 export type Lead = LeadProgress & { lead_id: string; wa_id: string };
@@ -104,29 +105,66 @@ export async function invitationsInLastDay(): Promise<number> {
   return result.rows[0]?.total ?? 0;
 }
 
+/**
+ * Cuenta y reserva en la misma transacción, de una en una: dos tandas a la vez no pasan el tope.
+ * `null` si ya está lleno; `undefined` si el negocio o el número ya estaban.
+ */
+async function reserveWithinLimit(limit: number, insert: (client: PoolClient) => Promise<string | undefined>): Promise<string | null | undefined> {
+  if (!pool) throw new Error('DATABASE_NOT_CONFIGURED');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('marketplace.distributor_invites'))`);
+    const used = await client.query<{ total: number }>(
+      `SELECT count(*)::int AS total FROM marketplace.distributor_leads WHERE invited_at >= now() - interval '24 hours'`,
+    );
+    const leadId = (used.rows[0]?.total ?? 0) >= limit ? null : await insert(client);
+    await client.query(leadId ? 'COMMIT' : 'ROLLBACK');
+    return leadId;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** Reserva la invitación antes de enviarla: dos clics no mandan dos mensajes. */
-export async function reserveInvitation(wholesalerId: string, waId: string, message: string): Promise<string | undefined> {
-  const result = await query<{ lead_id: string }>(
-    `INSERT INTO marketplace.distributor_leads (wholesaler_id, wa_id, business_name, city, phone, status, invited_at, transcript)
-     SELECT wholesaler_id, $2, display_name, city, phone, 'invited', now(),
-            jsonb_build_array(jsonb_build_object('from', 'us', 'text', $3::text, 'at', now()))
-     FROM marketplace.wholesalers WHERE wholesaler_id = $1
-     ON CONFLICT DO NOTHING RETURNING lead_id`,
-    [wholesalerId, waId, message],
-  );
-  return result.rows[0]?.lead_id;
+export async function reserveInvitation(wholesalerId: string, waId: string, message: string, limit: number): Promise<string | null | undefined> {
+  return reserveWithinLimit(limit, async client => {
+    const result = await client.query<{ lead_id: string }>(
+      `INSERT INTO marketplace.distributor_leads (wholesaler_id, wa_id, business_name, city, phone, status, invited_at, transcript)
+       SELECT wholesaler_id, $2, display_name, city, phone, 'invited', now(),
+              jsonb_build_array(jsonb_build_object('from', 'us', 'text', $3::text, 'at', now()))
+       FROM marketplace.wholesalers WHERE wholesaler_id = $1
+       ON CONFLICT DO NOTHING RETURNING lead_id`,
+      [wholesalerId, waId, message],
+    );
+    return result.rows[0]?.lead_id;
+  });
 }
 
 /** Envío de prueba al teléfono de alguien del equipo: sin negocio detrás y repetible. */
-export async function reserveTestInvitation(waId: string, business: string, city: string, message: string): Promise<string | undefined> {
-  await query('DELETE FROM marketplace.distributor_leads WHERE wa_id = $1 AND is_test', [waId]);
-  const result = await query<{ lead_id: string }>(
-    `INSERT INTO marketplace.distributor_leads (wa_id, business_name, city, status, invited_at, is_test, transcript)
-     VALUES ($1, $2, $3, 'invited', now(), true, jsonb_build_array(jsonb_build_object('from', 'us', 'text', $4::text, 'at', now())))
-     ON CONFLICT DO NOTHING RETURNING lead_id`,
-    [waId, `PRUEBA · ${business}`, city, message],
+export async function reserveTestInvitation(waId: string, business: string, city: string, message: string, limit: number): Promise<string | null | undefined> {
+  return reserveWithinLimit(limit, async client => {
+    // La prueba anterior suelta el número pero se queda: sigue contando en el tope y conserva lo hablado.
+    await client.query('UPDATE marketplace.distributor_leads SET wa_id = NULL WHERE wa_id = $1 AND is_test', [waId]);
+    const result = await client.query<{ lead_id: string }>(
+      `INSERT INTO marketplace.distributor_leads (wa_id, business_name, city, status, invited_at, is_test, transcript)
+       VALUES ($1, $2, $3, 'invited', now(), true, jsonb_build_array(jsonb_build_object('from', 'us', 'text', $4::text, 'at', now())))
+       ON CONFLICT DO NOTHING RETURNING lead_id`,
+      [waId, `PRUEBA · ${business}`, city, message],
+    );
+    return result.rows[0]?.lead_id;
+  });
+}
+
+/** La presentación pudo llegar: la reserva se queda y queda marcada en la conversación. */
+export async function markDeliveryUnknown(leadId: string): Promise<void> {
+  await query(
+    `UPDATE marketplace.distributor_leads SET transcript = jsonb_set(transcript, '{0,unconfirmed}', 'true'), updated_at = now() WHERE lead_id = $1`,
+    [leadId],
   );
-  return result.rows[0]?.lead_id;
 }
 
 export async function releaseInvitation(leadId: string): Promise<void> {

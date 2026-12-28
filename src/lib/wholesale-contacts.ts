@@ -30,7 +30,7 @@ type Found = {
 export type ContactDeps = {
   fetchPage?: typeof fetchPage;
   /** `null`: no hay clave de búsqueda. */
-  search?: ((query: string, country: string) => Promise<SerperWebResult[] | undefined>) | null;
+  search?: typeof searchSerperWeb | null;
   resolveMx?: (domain: string) => Promise<Array<{ exchange: string }>>;
 };
 /** Lo que comparte una corrida: los sitios que bloquearon y los dominios ya comprobados. */
@@ -371,7 +371,7 @@ export function groupBusinesses<B extends Business>(businesses: B[]): Group<B>[]
  * antes de pagar. `complete` es falso si la búsqueda hacía falta y no llegó a correr o falló: lo
  * gratis vale, pero el negocio sigue pendiente. Un sitio que bloquea cuenta como leído.
  */
-export async function findContacts(group: Group, run: ContactRun, paid: () => boolean): Promise<{ contacts: WholesalerContact[]; complete: boolean }> {
+export async function findContacts(group: Group, run: ContactRun, paid: () => Promise<boolean>): Promise<{ contacts: WholesalerContact[]; complete: boolean }> {
   const found = emptyFound();
   const visit = visitor(run);
   await readWebsite(found, group, visit);
@@ -380,9 +380,9 @@ export async function findContacts(group: Group, run: ContactRun, paid: () => bo
   if (contacts.some(contact => contact.kind === 'correo')) return { contacts, complete: true };
 
   const search = run.deps.search === undefined ? (isSerperConfigured() ? searchSerperWeb : null) : run.deps.search;
-  if (!search || !paid()) return { contacts, complete: false };
+  if (!search || !(await paid())) return { contacts, complete: false };
   await sleep(250); // Serper admite 5 consultas por segundo.
-  const answer = await search(`"${group.name}" ${group.cities[0] ?? 'Venezuela'} ("@gmail.com" OR "@hotmail.com") distribuidor`, 've');
+  const answer = await search(`"${group.name}" ${group.cities[0] ?? 'Venezuela'} ("@gmail.com" OR "@hotmail.com") distribuidor`, 've', paid);
   if (!answer) return { contacts, complete: false };
   await readResults(found, answer, group, visit, 'búsqueda: correo gratuito y redes');
   return { contacts: await classify(found, group, run, visit), complete: true };

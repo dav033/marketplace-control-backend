@@ -69,11 +69,22 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const messages = extractInboundMessages(payload);
+  const attachments = extractInboundAttachments(payload);
+
+  // Sin saber si escribe un distribuidor no se puede atender: se le pide a Meta que reintente.
+  try {
+    if (pool) {
+      for (const { from } of [...messages.filter(message => !parseSimulationTrigger(message.text)), ...attachments]) await findLeadByWaId(from);
+    }
+  } catch (error) {
+    console.error('no se pudo consultar distribuidores', error instanceof Error ? error.message : error);
+    return new Response('Service Unavailable', { status: 503 });
+  }
 
   // Se responde 200 de inmediato y el trabajo sigue aparte. Meta reintenta si el webhook tarda, y
   // un reintento con el modelo a medio pensar significa dos respuestas al proveedor y doble gasto.
   void handleMessages(messages);
-  void handleAttachments(extractInboundAttachments(payload));
+  void handleAttachments(attachments);
 
   return new Response('EVENT_RECEIVED', { status: 200 });
 };
@@ -104,6 +115,18 @@ async function handleMessages(messages: InboundMessage[]) {
   }
 }
 
+/** La consulta previa ya pasó: un fallo aquí es un corte breve y se insiste. */
+async function lookUpLead(waId: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await findLeadByWaId(waId);
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+    }
+  }
+}
+
 async function handleAttachments(attachments: ReturnType<typeof extractInboundAttachments>) {
   for (const attachment of pool ? attachments : []) {
     try {
@@ -118,12 +141,14 @@ async function handleAttachments(attachments: ReturnType<typeof extractInboundAt
 async function handleMessage(message: InboundMessage) {
   try {
     // Quien está en la captación de distribuidores sigue su propio guion y su propia tabla.
-    const lead = pool && !parseSimulationTrigger(message.text)
-      ? await findLeadByWaId(message.from).catch((error) => {
-        console.error('no se pudo consultar distribuidores', error instanceof Error ? error.message : error);
-        return undefined;
-      })
-      : undefined;
+    let lead: Awaited<ReturnType<typeof findLeadByWaId>>;
+    try {
+      lead = pool && !parseSimulationTrigger(message.text) ? await lookUpLead(message.from) : undefined;
+    } catch (error) {
+      // Ni al registro de proveedores ni el aviso de fallo: no se sabe quién es.
+      console.error('whatsapp: mensaje sin atender, no se pudo consultar distribuidores', message.messageId, error instanceof Error ? error.message : error);
+      return;
+    }
     if (lead) return await replyToDistributor(lead, message);
     // Los botones solo existen en la plantilla de distribuidores.
     if (message.fromButton) return;

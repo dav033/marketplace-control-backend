@@ -13,7 +13,6 @@ dist/
 
 # Negocios exportados y su clasificación (datos reales).
 .negocios-*.json
-||||||| parent of 4b2d625 (feat(contacts): experiment to measure better wholesaler contact channels)
 # Muestra y resultados del experimento de contactos (datos personales)
 .muestra-mayoristas.json
 .contactos-mayoristas.json

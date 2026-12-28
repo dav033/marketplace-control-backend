@@ -99,6 +99,8 @@ pool!.query = (async (text: string) => {
   if (text.includes('whatsapp_suppressions')) return { rows: [], rowCount: 0 };
   return { rows: [{ lead_id: 'lead', message_id: 'm' }], rowCount: 1 };
 }) as never;
+// La reserva va en una transacción: usa la misma base simulada.
+pool!.connect = (async () => ({ query: pool!.query, release() {} })) as never;
 globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
   if (String(url).includes('message_templates')) {
     return Response.json({ data: [{ name: 'sempertex_presentacion_distribuidor_ve4', status: templateStatus, language: 'es', components: [{ type: 'BODY', text: INTRO_BODY }] }] });

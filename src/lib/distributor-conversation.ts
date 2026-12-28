@@ -3,7 +3,7 @@ import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-a
 import { CLOSING, GOODBYE, closingMessage, distributorTurn } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
-  applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
+  applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
 } from './distributor-store';
 import { query } from './db';
 import { isOptOut } from './registration-chat';
@@ -40,8 +40,9 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   await logThread(isDuplicate(message.messageId, lead.wa_id, message.text));
 
   if (!optOut && await isSuppressed(lead.wa_id)) return;
-  // Un contestador no avanza el guion ni cuenta como respuesta.
-  if (auto) return answerAutoReply(lead, auto);
+  // Un contestador no avanza el guion ni cuenta como respuesta. Con la respuesta a bots apagada se le
+  // contesta como antes, por si el detector se equivocó y era una persona.
+  if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto, message.text);
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
   const turn = optOut
     ? { status: 'declined' as const, step: lead.step, retries: 0, reply: GOODBYE }
@@ -57,11 +58,15 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   await logThread(recordOutboundMessage(lead.wa_id, turn.reply));
 }
 
-/** A un menú se le pide un asesor; a un saludo, la persona de compras. A una ausencia, nada. */
-async function answerAutoReply(lead: Lead, auto: AutoReply): Promise<void> {
-  if (!autoReplyEnabled() || !isWhatsappConfigured() || auto.kind === 'away') return;
-  const reply = auto.kind === 'menu' && auto.option ? auto.option : ASK_PURCHASING;
-  if (!(await claimAutoReply(lead.lead_id, reply))) return;
+/**
+ * A un menú se le pide un asesor; a un saludo, la persona de compras. A una ausencia, nada. Apagado,
+ * sale lo que diría el guion. En ambos casos una sola vez, sin gastar la aclaración de la persona.
+ */
+async function answerAutoReply(lead: Lead, auto: AutoReply, text: string): Promise<void> {
+  if (!isWhatsappConfigured()) return;
+  const reply = !autoReplyEnabled() ? distributorTurn(lead, text).reply
+    : auto.kind === 'away' ? null : auto.kind === 'menu' && auto.option ? auto.option : ASK_PURCHASING;
+  if (!reply || !(await claimAutoReply(lead.lead_id, reply))) return;
   try {
     await sendText(lead.wa_id, reply, { exact: true });
   } catch (error) {
@@ -76,7 +81,7 @@ export async function noteDistributorAttachment(lead: Lead, messageId: string): 
   await claimInbound(lead.lead_id, messageId, '[adjunto]');
 }
 
-export type InviteItem = { id: string; business: string };
+export type InviteItem = { id: string; business: string; phone?: string };
 export type InviteOutcome = { id: string; ok: boolean; error?: string };
 export type InviteBatch = { ok: true; sent: number; results: InviteOutcome[]; limitReached: boolean } | { ok: false; status: number; error: string };
 
@@ -94,9 +99,19 @@ export async function inviteBatch(items: InviteItem[], testNumber?: string): Pro
   for (const item of test ? items.slice(0, 1) : items) {
     if (await invitationsInLastDay() >= dailyLimit()) { limitReached = true; break; }
     const error = await inviteOne(item, test ?? undefined);
+    if (error === LIMIT) { limitReached = true; break; }
     results.push(error ? { id: item.id, ok: false, error } : { id: item.id, ok: true });
   }
   return { ok: true, sent: results.filter(result => result.ok).length, results, limitReached };
+}
+
+const LIMIT = 'Se alcanzó el tope diario.';
+
+/** Meta lo rechazó o ni se intentó. Con un corte, una demora o un 5xx no se sabe si lo aceptó. */
+function definitelyNotSent(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error.cause as { code?: string } | undefined)?.code ?? '';
+  return /^WHATSAPP_(REQUEST_4\d\d|NOT_CONFIGURED)$/.test(error.message) || ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(code);
 }
 
 /** Devuelve por qué no salió, o nada si salió. */
@@ -104,6 +119,10 @@ async function inviteOne(item: InviteItem, testNumber?: string): Promise<string 
   const found = await query<{ phone: string | null; city: string }>('SELECT phone, city FROM marketplace.wholesalers WHERE wholesaler_id = $1', [item.id]);
   const row = found.rows[0];
   if (!row) return 'Ese negocio ya no existe.';
+  // El panel manda el teléfono que mostró: si la ficha cambió, no se escribe a otro número a ciegas.
+  if (item.phone !== undefined && item.phone.trim() !== (row.phone ?? '').trim()) {
+    return 'El teléfono cambió desde que se cargó la lista. Recarga la página y revísalo.';
+  }
   const waId = testNumber ?? venezuelanMobile(row.phone);
   if (!waId) return 'No tiene un móvil venezolano.';
   if (await isSuppressed(waId)) return 'Ese número pidió que no le escribamos.';
@@ -111,15 +130,20 @@ async function inviteOne(item: InviteItem, testNumber?: string): Promise<string 
   if (!template) return 'Meta todavía no ha aprobado la plantilla.';
 
   const leadId = testNumber
-    ? await reserveTestInvitation(waId, item.business, row.city, INTRO_BODY)
-    : await reserveInvitation(item.id, waId, INTRO_BODY);
+    ? await reserveTestInvitation(waId, item.business, row.city, INTRO_BODY, dailyLimit())
+    : await reserveInvitation(item.id, waId, INTRO_BODY, dailyLimit());
+  if (leadId === null) return LIMIT;
   if (!leadId) return 'Ese negocio o ese número ya está registrado.';
   try {
     await sendTemplate(waId, INTRO_TEMPLATE, template.language, [], { exact: Boolean(testNumber) });
   } catch (error) {
-    await releaseInvitation(leadId);
     console.error('distributor invitation failed', error instanceof Error ? error.message : error);
-    return 'WhatsApp no aceptó el envío.';
+    if (definitelyNotSent(error)) {
+      await releaseInvitation(leadId);
+      return 'WhatsApp no aceptó el envío.';
+    }
+    await markDeliveryUnknown(leadId);
+    return 'No se sabe si WhatsApp lo entregó: queda registrado y no se reenvía.';
   }
   await logThread(recordOutboundMessage(waId, INTRO_BODY));
   return undefined;

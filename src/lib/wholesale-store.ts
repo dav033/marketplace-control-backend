@@ -60,7 +60,9 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
               'status', l.status, 'invited', l.invited_at IS NOT NULL, 'has_storefront', l.has_storefront,
               'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents, 'email', l.email,
               'human_replied', ${HUMAN_REPLIED},
-              'auto_reply_seen', l.transcript @> '[{"auto": true}]'::jsonb) END AS lead
+              'auto_reply_seen', l.transcript @> '[{"auto": true}]'::jsonb,
+              'delivery_unknown', l.transcript @> '[{"unconfirmed": true}]'::jsonb
+                AND NOT l.transcript @> '[{"from": "them"}]'::jsonb) END AS lead
      FROM marketplace.wholesalers w
      LEFT JOIN marketplace.distributor_leads l ON l.wholesaler_id = w.wholesaler_id
      -- Lo que no interesa no se lista, salvo que ya haya conversación o el operador lo marcara.
@@ -99,16 +101,20 @@ export async function saveWholesalerVerdict(id: string, verdict: Verdict, reason
   );
 }
 
-export type ContactCandidate = Business & { wholesaler_id: string; checked: boolean; contacts: WholesalerContact[] };
+export type ContactCandidate = Business & { wholesaler_id: string; checked: boolean; paid: boolean; contacts: WholesalerContact[] };
 
 /** Todos los que interesan, consultados o no: las sucursales se agrupan y comparten lo ya hallado. */
 export async function listContactCandidates(): Promise<ContactCandidate[]> {
   const result = await query<ContactCandidate>(
     `SELECT wholesaler_id, display_name, city, phone, website_url, address,
-            contacts_checked_at IS NOT NULL AS checked, contacts
+            contacts_checked_at IS NOT NULL AS checked, contacts_paid_at IS NOT NULL AS paid, contacts
      FROM marketplace.wholesalers WHERE verdict = 'interesa' ORDER BY created_at, wholesaler_id`,
   );
   return result.rows;
+}
+
+export async function markWholesalersPaid(ids: string[]): Promise<void> {
+  await query('UPDATE marketplace.wholesalers SET contacts_paid_at = COALESCE(contacts_paid_at, now()) WHERE wholesaler_id = ANY($1::uuid[])', [ids]);
 }
 
 export async function countPendingContacts(): Promise<number> {

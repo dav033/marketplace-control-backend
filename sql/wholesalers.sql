@@ -46,7 +46,9 @@ ALTER TABLE marketplace.wholesalers
   ADD COLUMN IF NOT EXISTS verdict text CHECK (verdict IN ('interesa','dudoso','no_interesa')),
   ADD COLUMN IF NOT EXISTS verdict_reason text,
   ADD COLUMN IF NOT EXISTS contacts jsonb NOT NULL DEFAULT '[]',
-  ADD COLUMN IF NOT EXISTS contacts_checked_at timestamptz;
+  ADD COLUMN IF NOT EXISTS contacts_checked_at timestamptz,
+  -- Ya se gastó una búsqueda pagada en este negocio: no se repite.
+  ADD COLUMN IF NOT EXISTS contacts_paid_at timestamptz;
 
 -- El despliegue aplica este archivo como `postgres`: sin cambiar el dueño, la aplicación no podría
 -- leer la tabla recién creada.

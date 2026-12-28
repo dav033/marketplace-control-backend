@@ -11,11 +11,15 @@ export type SerperWebResult = { title: string; link: string; snippet: string };
 
 export const SERPER_WEB_CREDITS = 1;
 
-/** `undefined` si no hay clave o Serper no respondió (tras un reintento ante 429 o 5xx). */
-export async function searchSerperWeb(query: string, country: string): Promise<SerperWebResult[] | undefined> {
+/**
+ * `undefined` si no hay clave o Serper no respondió (tras un reintento ante 429 o 5xx).
+ * `payRetry` anota el crédito del reintento; si no hay cupo, no se reintenta.
+ */
+export async function searchSerperWeb(query: string, country: string, payRetry?: () => Promise<boolean>): Promise<SerperWebResult[] | undefined> {
   const apiKey = String(env('SERPER_API_KEY') || '').trim();
   if (!apiKey) return undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt && payRetry && !(await payRetry())) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {

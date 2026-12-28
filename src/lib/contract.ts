@@ -179,6 +179,8 @@ export type DistributorLead = {
   human_replied: boolean;
   /** Llegó al menos una respuesta automática. */
   auto_reply_seen: boolean;
+  /** No se supo si Meta aceptó la presentación y no ha contestado. No se reenvía. */
+  delivery_unknown: boolean;
 };
 
 /** La presentación (sin huecos), si Meta ya deja enviarla y el cupo de invitaciones. */

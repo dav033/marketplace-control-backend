@@ -1,6 +1,7 @@
 // Verificación determinista del contacto: lo que no está publicado en el sitio no se aprueba.
 import assert from 'node:assert/strict';
 import { verifyContact, verifyBatchContacts, CONTACT_UNVERIFIED_MARKER } from '../src/lib/contact-verify.ts';
+import { network } from '../src/lib/public-fetch.ts';
 import { CURATION_HEADERS, parseCurationTsv, validateCurationBatch } from '../src/lib/curation.ts';
 
 const realFetch = globalThis.fetch;
@@ -10,6 +11,7 @@ globalThis.fetch = (async (input: string | URL | Request) => {
   const page = pages.get(url) ?? { status: 404, html: '' };
   return new Response(page.html, { status: page.status, headers: { 'content-type': 'text/html' } });
 }) as typeof fetch;
+network.get = url => globalThis.fetch(url);
 const realInfo = console.info; console.info = () => {};
 
 try {

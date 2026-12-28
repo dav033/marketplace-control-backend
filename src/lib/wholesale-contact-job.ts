@@ -8,7 +8,7 @@ import { assessRelevance, inBatches, type Relevance, type RelevanceInput } from 
 import { SERPER_WEB_CREDITS } from './serper-web';
 import { logCurationEvent } from './curation-log';
 import {
-  listContactCandidates, listUnjudgedWholesalers, saveWholesalerContacts, saveWholesalerVerdict,
+  listContactCandidates, listUnjudgedWholesalers, markWholesalersPaid, saveWholesalerContacts, saveWholesalerVerdict,
 } from './wholesale-store';
 
 const PARALLEL_SITES = 8;
@@ -89,11 +89,18 @@ async function lookUp(run: ContactRun, cap: number, attempted: Set<string>, tota
       }
       if (attempted.has(group.key)) continue;
       attempted.add(group.key);
-      const { contacts, complete } = await findContacts(group, run, () => {
-        if (totals.credits + SERPER_WEB_CREDITS > cap) return false;
+      // Lo que ya se pagó una vez no se vuelve a pagar, aunque aquella corrida fallara o se cortara.
+      const paidBefore = group.branches.some(branch => branch.paid);
+      let paidNow = false;
+      const { contacts, complete: found } = await findContacts(group, run, async () => {
+        if (paidBefore || totals.credits + SERPER_WEB_CREDITS > cap) return false;
+        // Se anota antes de pagar.
+        await markWholesalersPaid(group.branches.map(branch => branch.wholesaler_id));
         totals.credits += SERPER_WEB_CREDITS;
+        paidNow = true;
         return true;
       });
+      const complete = found || paidBefore || paidNow;
       await saveWholesalerContacts(ids, contacts, complete);
       totals.businesses += 1;
       if (!complete) totals.pending += 1;

@@ -21,6 +21,10 @@ const STRONG = [
 ];
 /** Una persona también las escribe: hacen falta dos señales. */
 const WEAK = [/bienvenid[oa]s? a\b/, /como (te |le |les )?(podemos|puedo) (ayudar|servir)/, /horario(s)? de atencion/];
+/** Lo que un contestador pregunta por sistema («¿en qué podemos ayudarte?»): no es una pregunta de verdad. */
+const OFFER = /(en que|como|con que)\s+(?:(?:te|le|les|lo|la)\s+)?(?:(?:podemos|puedo|podriamos)\s+)?(?:(?:te|le|les)\s+)?(ayudar|servir|atender|colaborar|apoyar)(te|le|les|los|las)?(\s+hoy)?\s*\?*/g;
+/** Con una pregunta o una petición de verdad, es una persona. */
+const ASKS = /\?|\b(podrian?|podrias|pueden|puedes|puede|pudieran)\s+(\w+\s+)?(enviar|mandar|compartir|dar|decir|indicar|explicar|informar|cotizar|llamar|pasar)|\b(enviar|mandar|compartir|pasar)(nos|me)\b|\b(envien|manden|envie(me|nos)|mande(me|nos)|enviame|mandame|indiquen(me|nos)|diga(me|nos)|digan(me|nos))\b|\b(quisiera|quisieramos|quiero|queremos|necesito|necesitamos|me gustaria|nos gustaria|estamos buscando|solicito|solicitamos|catalogo|cotizacion|precios?)\b/;
 const AWAY = /no (estamos|nos encontramos) (disponibles?|atendiendo|en linea|laborando)|no (podemos|podremos) (atender|responder|contestar)|en este momento no\b|fuera de(l| nuestro)? horario|(estamos|nos encontramos) (cerrados|fuera de)/;
 
 const OPTION_LINE = /^[\s*_•>-]*(\d{1,2})(?:\ufe0f?\u20e3|\s*[.):\-–]|\s+(?=\p{L}))\s*(.*)$/u;
@@ -54,7 +58,7 @@ export function detectAutoReply(text: string): AutoReply | null {
   const options = menu(plain);
   if (options) return options;
   const flat = plain.replace(/[*_~]/g, '').replace(/\s+/g, ' ');
-  if (HUMAN.test(flat)) return null;
+  if (HUMAN.test(flat) || ASKS.test(flat.replace(/(https?:\/\/|www\.|wa\.me\/)\S+/g, ' ').replace(OFFER, ' '))) return null;
   const strong = STRONG.filter(signal => signal.test(flat)).length;
   const weak = WEAK.filter(signal => signal.test(flat)).length;
   if (AWAY.test(flat) && (strong || weak || /fuera de(l| nuestro)? horario/.test(flat))) return { kind: 'away' };
