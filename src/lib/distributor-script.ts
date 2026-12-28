@@ -2,7 +2,7 @@ import { ABOUT_URL } from './distributor-intro.ts';
 
 /**
  * Qué se contesta después de la presentación (`distributor-intro.ts`): tres preguntas de sondeo,
- * correo y cierre en «por contactar». El formulario todavía no existe; se enviará cuando se tenga.
+ * correo y cierre en «por contactar». El cierre lleva el formulario si `DISTRIBUTOR_FORM_URL` está configurado.
  *
  * Es determinista a propósito: son preguntas de sí o no, y así nada se promete ni se inventa.
  */
@@ -25,6 +25,14 @@ export function findEmail(text: string): string | null {
 }
 
 export const CLOSING = '¡Gracias! 🎈 Registramos su interés en ser distribuidor Sempertex. Le enviaremos el formulario apenas esté disponible y un asesor le contactará.';
+
+/** Con un enlace https el cierre lleva el formulario; sin él (o si no lo es), queda `CLOSING`. */
+export function closingMessage(formUrl?: string): string {
+  const url = formUrl?.trim() ?? '';
+  if (/\s/.test(url) || !URL.canParse(url) || new URL(url).protocol !== 'https:') return CLOSING;
+  return `📋 ¡Gracias! Si te interesa conocer las oportunidades de ser distribuidor Sempertex, te invitamos a diligenciar el siguiente formulario y un asesor te contactará:\n\n🔗 Quiero ser distribuidor: ${url}`;
+}
+
 export const GOODBYE = 'Entendido, gracias por su tiempo. Si más adelante le interesa ser distribuidor Sempertex, puede escribirnos por aquí.';
 const ABOUT = `Con gusto. Puede conocernos aquí: ${ABOUT_URL}\n\n¿Nos permite continuar por este medio con la información? (Sí / No)`;
 
@@ -47,7 +55,7 @@ export function parseYesNo(text: string): 'si' | 'no' | null {
 }
 
 /** Qué se contesta y en qué queda el contacto. `reply: null` es no contestar. */
-export function distributorTurn(lead: LeadProgress, text: string): Turn {
+export function distributorTurn(lead: LeadProgress, text: string, closing = CLOSING): Turn {
   const answer = parseYesNo(text);
   const silent: Turn = { status: lead.status, step: lead.step, retries: lead.retries, reply: null };
 
@@ -67,7 +75,7 @@ export function distributorTurn(lead: LeadProgress, text: string): Turn {
 
   const question = QUESTIONS[lead.step];
   // Pasadas las preguntas queda el correo.
-  if (!question) return emailTurn(lead, text);
+  if (!question) return emailTurn(lead, text, closing);
   if (!answer && !lead.retries) return { ...silent, retries: 1, reply: `Para continuar, responda Sí o No, por favor.\n\n${question.text}` };
 
   // A la segunda respuesta libre se guarda tal cual y se sigue: la lee el asesor.
@@ -82,9 +90,9 @@ export function distributorTurn(lead: LeadProgress, text: string): Turn {
 }
 
 /** Se pide dos veces como mucho: sin correo, el asesor sigue teniendo su WhatsApp. */
-function emailTurn(lead: LeadProgress, text: string): Turn {
+function emailTurn(lead: LeadProgress, text: string, closing: string): Turn {
   const email = findEmail(text);
-  const done: Turn = { status: 'to_contact', step: lead.step, retries: 0, reply: CLOSING };
+  const done: Turn = { status: 'to_contact', step: lead.step, retries: 0, reply: closing };
   if (email) return { ...done, answer: { field: 'email', value: email } };
   if (!lead.retries && parseYesNo(text) !== 'no') return { status: 'asking', step: lead.step, retries: 1, reply: ASK_EMAIL_AGAIN };
   return done;

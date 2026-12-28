@@ -147,8 +147,8 @@ export type Wholesaler = {
   status: WholesalerStatus;
   /** Captación como distribuidor; `null` si todavía no se ha empezado. */
   lead: DistributorLead | null;
-  /** Con qué datos saldría la presentación; el operador los revisa. */
-  intro: { kind: 'tienda' | 'distribuidor'; business: string; detail: string };
+  /** Nombre corto del negocio; el operador lo revisa antes de enviar. */
+  intro: { business: string };
 };
 
 export type DistributorLead = {
@@ -160,9 +160,8 @@ export type DistributorLead = {
   email: string | null;
 };
 
-/** Presentación con huecos: {{1}} negocio y {{2}} lo que trabaja (tienda) o su ciudad (distribuidor). */
-export type DistributorIntro = { message: string; approved: boolean };
-export type DistributorOutreach = { tienda: DistributorIntro; distribuidor: DistributorIntro; dailyLimit: number; remaining: number };
+/** La presentación (sin huecos), si Meta ya deja enviarla y el cupo de invitaciones. */
+export type DistributorOutreach = { message: string; approved: boolean; dailyLimit: number; remaining: number };
 
 export type WholesaleCatalog = {
   cities: string[];

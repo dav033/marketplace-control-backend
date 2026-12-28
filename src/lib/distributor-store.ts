@@ -48,6 +48,11 @@ export async function applyTurn(leadId: string, turn: Turn): Promise<void> {
   );
 }
 
+/** El cierre con el enlace del formulario ya se envió; se conserva la primera fecha. */
+export async function markFormSent(leadId: string): Promise<void> {
+  await query('UPDATE marketplace.distributor_leads SET form_sent_at = COALESCE(form_sent_at, now()), updated_at = now() WHERE lead_id = $1', [leadId]);
+}
+
 /** Marca a mano como «por contactar», para quien se habló fuera del panel. */
 export async function markToContact(wholesalerId: string): Promise<boolean> {
   // Si el número ya está en otra ficha del mismo negocio, esta se guarda sin él.

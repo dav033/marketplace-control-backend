@@ -1,4 +1,3 @@
-import { isIntroKind } from './distributor-intro';
 import type { InviteItem } from './distributor-conversation';
 import { WHOLESALE_CATEGORIES } from './wholesale-catalog';
 import type { WholesalerStatus } from './contract';
@@ -47,17 +46,16 @@ function parseInvite(payload: Record<string, unknown>): WholesaleRequest | { err
   // Manda mensajes reales: no puede salir por una petición perdida ni desde una página vieja.
   if (payload.confirm !== true || !Array.isArray(payload.items)) return { error: 'El envío cambió. Recarga la página y vuelve a intentarlo.' };
   if (!payload.items.length || payload.items.length > MAX_INVITES_PER_REQUEST) return { error: `Se envían entre 1 y ${MAX_INVITES_PER_REQUEST} por tanda.` };
-  // Meta rechaza saltos de línea y espacios repetidos dentro de un hueco.
   const text = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
   const items: InviteItem[] = [];
   for (const raw of payload.items as Array<Record<string, unknown>>) {
     const id = String(raw?.id ?? '');
-    if (!UUID.test(id) || !isIntroKind(raw.kind)) return { error: 'Mayorista no válido.' };
+    if (!UUID.test(id)) return { error: 'Mayorista no válido.' };
+    // Una página vieja todavía manda la versión anterior y mostraría otro mensaje: que recargue.
+    if ('kind' in raw || 'detail' in raw) return { error: 'El envío cambió. Recarga la página y vuelve a intentarlo.' };
     const business = text(raw.business);
-    const detail = text(raw.detail);
     if (business.length < 2 || business.length > 80) return { error: 'Revisa el nombre del negocio (máximo 80 letras).' };
-    if (raw.kind === 'tienda' && (detail.length < 3 || detail.length > 160)) return { error: `Revisa qué trabaja ${business} (máximo 160 letras).` };
-    items.push({ id, kind: raw.kind, business, detail });
+    items.push({ id, business });
   }
   const testNumber = String(payload.testNumber ?? '').trim();
   return { action: 'invite', items, ...(testNumber ? { testNumber } : {}) };
