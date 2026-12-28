@@ -4,7 +4,7 @@ import { VENEZUELA_CITIES, WHOLESALE_CATEGORIES } from '../../../lib/wholesale-c
 import { SERPER_MAPS_CREDITS } from '../../../lib/serper-maps';
 import { isContactJobRunning } from '../../../lib/wholesale-contact-job';
 import { countPendingContacts, listWholesalers } from '../../../lib/wholesale-store';
-import { distributorOutreach } from '../../../lib/distributor-conversation';
+import { distributorFollowUp, distributorOutreach } from '../../../lib/distributor-conversation';
 
 export const GET: APIRoute = async ({ request }) => {
   const denied = assertServiceAuth(request);
@@ -16,6 +16,7 @@ export const GET: APIRoute = async ({ request }) => {
   try {
     return json({
       wholesalers: await listWholesalers(), catalog, outreach: await distributorOutreach(),
+      follow_up: await distributorFollowUp(),
       contact_search: { running: isContactJobRunning(), pending: await countPendingContacts() },
     });
   } catch (error) {

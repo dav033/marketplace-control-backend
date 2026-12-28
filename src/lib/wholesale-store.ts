@@ -1,6 +1,7 @@
 import { query } from './db';
 import type { Wholesaler, WholesalerContact, WholesalerStatus } from './contract';
 import { suggestIntro } from './distributor-intro';
+import { emailSettings, fallbackState, HUMAN_REPLIED, type FallbackRow } from './distributor-email';
 import type { WholesalerFinding } from './wholesale-search';
 import type { Verdict } from './wholesale-relevance';
 import type { Business } from './wholesale-contacts';
@@ -49,7 +50,7 @@ export async function saveWholesalers(findings: WholesalerFinding[]): Promise<{ 
 }
 
 export async function listWholesalers(): Promise<Wholesaler[]> {
-  const result = await query<Omit<Wholesaler, 'intro'>>(
+  const result = await query<Omit<Wholesaler, 'intro' | 'lead'> & { lead: (Wholesaler['lead'] & FallbackRow) | null }>(
     `SELECT w.wholesaler_id, w.display_name, w.city, w.categories, w.phone, w.website_url, w.address, w.maps_url,
             w.google_type, w.rating::float8 AS rating, w.review_count, w.signal, w.signal_reason, w.status,
             NULLIF(w.verdict, 'no_interesa') AS verdict,
@@ -57,7 +58,14 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
             w.contacts, to_char(w.contacts_checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS contacts_checked_at,
             CASE WHEN l.lead_id IS NULL THEN NULL ELSE jsonb_build_object(
               'status', l.status, 'invited', l.invited_at IS NOT NULL, 'has_storefront', l.has_storefront,
-              'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents, 'email', l.email) END AS lead
+              'sells_sempertex', l.sells_sempertex, 'has_documents', l.has_documents, 'email', l.email,
+              'invited_at', l.invited_at, 'is_test', l.is_test, 'human_replied', ${HUMAN_REPLIED},
+              'auto_reply_seen', l.transcript @> '[{"auto": true}]'::jsonb,
+              'suppressed', EXISTS (SELECT 1 FROM marketplace.whatsapp_suppressions s WHERE s.wa_id = l.wa_id),
+              'email_status', l.email_status, 'email_sent_at', l.email_sent_at, 'email_to', l.email_to,
+              'email_attempts', l.email_attempts,
+              'email_taken', ARRAY(SELECT o.email_to FROM marketplace.distributor_leads o
+                WHERE o.lead_id <> l.lead_id AND o.email_to IS NOT NULL AND o.email_status IN ('sending','sent','unknown'))) END AS lead
      FROM marketplace.wholesalers w
      LEFT JOIN marketplace.distributor_leads l ON l.wholesaler_id = w.wholesaler_id
      -- Lo que no interesa no se lista, salvo que ya haya conversación o el operador lo marcara.
@@ -69,7 +77,16 @@ export async function listWholesalers(): Promise<Wholesaler[]> {
               w.review_count DESC NULLS LAST, w.display_name
      LIMIT 3000`,
   );
-  return result.rows.map(row => ({ ...row, intro: suggestIntro(row) }));
+  const settings = emailSettings();
+  return result.rows.map(({ lead, ...row }) => ({
+    ...row,
+    lead: lead ? {
+      status: lead.status, invited: lead.invited, has_storefront: lead.has_storefront, sells_sempertex: lead.sells_sempertex,
+      has_documents: lead.has_documents, email: lead.email, human_replied: lead.human_replied,
+      auto_reply_seen: lead.auto_reply_seen, email_fallback: fallbackState(lead, row.contacts, settings),
+    } : null,
+    intro: suggestIntro(row),
+  }));
 }
 
 export async function setWholesalerStatus(id: string, status: WholesalerStatus): Promise<boolean> {

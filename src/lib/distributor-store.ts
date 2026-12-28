@@ -20,13 +20,26 @@ export async function findLeadByWaId(waId: string): Promise<Lead | undefined> {
 }
 
 /** Anota el mensaje entrante. `false` si Meta lo está reintentando y ya estaba. */
-export async function claimInbound(leadId: string, messageId: string, body: string): Promise<boolean> {
+export async function claimInbound(leadId: string, messageId: string, body: string, auto = false): Promise<boolean> {
   const result = await query(
     `UPDATE marketplace.distributor_leads
-     SET transcript = transcript || jsonb_build_array(jsonb_build_object('id', $2::text, 'from', 'them', 'text', $3::text, 'at', now())),
+     SET transcript = transcript || jsonb_build_array(jsonb_build_object('id', $2::text, 'from', 'them', 'text', $3::text, 'at', now(), 'auto', $4::boolean)),
          updated_at = now()
      WHERE lead_id = $1 AND NOT transcript @> jsonb_build_array(jsonb_build_object('id', $2::text))`,
-    [leadId, messageId, body.slice(0, 2000)],
+    [leadId, messageId, body.slice(0, 2000), auto],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** Gasta la única respuesta a un contestador. Sin cupo devuelve `false`: dos bots no pueden hacer bucle. */
+export async function claimAutoReply(leadId: string, reply: string): Promise<boolean> {
+  const result = await query(
+    `UPDATE marketplace.distributor_leads
+     SET auto_replies = auto_replies + 1,
+         transcript = transcript || jsonb_build_array(jsonb_build_object('from', 'us', 'text', $2::text, 'at', now())),
+         updated_at = now()
+     WHERE lead_id = $1 AND status = 'invited' AND auto_replies < 1`,
+    [leadId, reply],
   );
   return (result.rowCount ?? 0) > 0;
 }

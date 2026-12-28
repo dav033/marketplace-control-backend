@@ -96,6 +96,16 @@ export function extractInboundMessages(payload: unknown): InboundMessage[] {
   return messages;
 }
 
+const ATTACHMENT_TYPES = new Set(['audio', 'image', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'reaction']);
+
+/** Lo que `extractInboundMessages` descarta por no ser texto. */
+export function extractInboundAttachments(payload: unknown): Array<{ from: string; messageId: string }> {
+  const root = payload as { entry?: Array<{ changes?: Array<{ value?: { messages?: Array<Record<string, unknown>> } }> }> };
+  return (root?.entry ?? []).flatMap(entry => entry.changes ?? []).flatMap(change => change.value?.messages ?? []).flatMap(raw =>
+    ATTACHMENT_TYPES.has(String(raw.type)) && typeof raw.from === 'string' && typeof raw.id === 'string'
+      ? [{ from: raw.from, messageId: raw.id }] : []);
+}
+
 async function graph(path: string, body: unknown) {
   const token = env('WHATSAPP_ACCESS_TOKEN');
   const phoneNumberId = env('WHATSAPP_PHONE_NUMBER_ID');

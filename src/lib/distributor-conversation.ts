@@ -1,8 +1,10 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
+import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
+import { emailOutreach } from './distributor-email';
 import { CLOSING, GOODBYE, closingMessage, distributorTurn } from './distributor-script';
-import type { DistributorOutreach } from './contract';
+import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
-  applyTurn, claimInbound, invitationsInLastDay, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
+  applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
 } from './distributor-store';
 import { query } from './db';
 import { isOptOut } from './registration-chat';
@@ -11,6 +13,13 @@ import { isDuplicate, isSuppressed, recordOutboundMessage, suppress } from './wh
 
 const env = (name: string) => import.meta.env?.[name as keyof ImportMetaEnv] ?? process.env[name];
 const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
+
+const autoReplyEnabled = () => env('DISTRIBUTOR_AUTO_REPLY_ENABLED') === 'true';
+
+/** Qué envíos automáticos hay tras la presentación. */
+export async function distributorFollowUp(): Promise<DistributorFollowUp> {
+  return { auto_reply_enabled: autoReplyEnabled(), email_fallback: await emailOutreach() };
+}
 
 /** La presentación y si Meta ya deja enviarla. */
 export async function distributorOutreach(): Promise<DistributorOutreach> {
@@ -24,12 +33,16 @@ async function logThread(write: Promise<unknown>): Promise<void> {
 }
 
 /** Responde a un contacto de distribución. Nunca pasa por el agente de registro de proveedores. */
-export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string }): Promise<void> {
-  if (!(await claimInbound(lead.lead_id, message.messageId, message.text))) return;
+export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string; fromButton?: boolean }): Promise<void> {
+  const optOut = isOptOut(message.text);
+  // Un botón solo lo pulsa una persona.
+  const auto = optOut || message.fromButton ? null : detectAutoReply(message.text);
+  if (!(await claimInbound(lead.lead_id, message.messageId, message.text, Boolean(auto)))) return;
   await logThread(isDuplicate(message.messageId, lead.wa_id, message.text));
 
-  const optOut = isOptOut(message.text);
   if (!optOut && await isSuppressed(lead.wa_id)) return;
+  // Un contestador no avanza el guion ni cuenta como respuesta.
+  if (auto) return answerAutoReply(lead, auto);
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
   const turn = optOut
     ? { status: 'declined' as const, step: lead.step, retries: 0, reply: GOODBYE }
@@ -43,6 +56,25 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   // Solo cuando el enlace salió de verdad: `CLOSING` es el cierre sin formulario.
   if (turn.reply === closing && closing !== CLOSING) await logThread(markFormSent(lead.lead_id));
   await logThread(recordOutboundMessage(lead.wa_id, turn.reply));
+}
+
+/** A un menú se le pide un asesor; a un saludo, la persona de compras. A una ausencia, nada. */
+async function answerAutoReply(lead: Lead, auto: AutoReply): Promise<void> {
+  if (!autoReplyEnabled() || !isWhatsappConfigured() || auto.kind === 'away') return;
+  const reply = auto.kind === 'menu' && auto.option ? auto.option : ASK_PURCHASING;
+  if (!(await claimAutoReply(lead.lead_id, reply))) return;
+  try {
+    await sendText(lead.wa_id, reply, { exact: true });
+  } catch (error) {
+    console.error('distributor auto reply failed', error instanceof Error ? error.message : error);
+    return;
+  }
+  await logThread(recordOutboundMessage(lead.wa_id, reply));
+}
+
+/** Audio, foto y demás: el guion no los lee, pero los mandó alguien y ya no toca el correo. */
+export async function noteDistributorAttachment(lead: Lead, messageId: string): Promise<void> {
+  await claimInbound(lead.lead_id, messageId, '[adjunto]');
 }
 
 export type InviteItem = { id: string; business: string };

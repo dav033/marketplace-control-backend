@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { extractInboundMessages, isWhatsappConfigured, markAsRead, resolveWebhookChallenge, sendText, verifySignature } from '../../../lib/whatsapp';
+import { extractInboundAttachments, extractInboundMessages, isWhatsappConfigured, markAsRead, resolveWebhookChallenge, sendText, verifySignature } from '../../../lib/whatsapp';
 import { getConversation, isDuplicate, isSuppressed, recordOutboundMessage, saveInbound, saveState, suppress } from '../../../lib/whatsapp-store';
 import { emptyState, runTurn } from '../../../lib/conversation-runner';
 import { isOptOut } from '../../../lib/registration-chat';
@@ -7,7 +7,7 @@ import { SERVICE_WINDOW_MS } from '../../../lib/whatsapp-session';
 import { parseSimulationTrigger } from '../../../lib/contract';
 import { startSimulation } from '../../../lib/whatsapp-simulation';
 import { setProviderWhatsappStatus } from '../../../lib/data';
-import { replyToDistributor } from '../../../lib/distributor-conversation';
+import { noteDistributorAttachment, replyToDistributor } from '../../../lib/distributor-conversation';
 import { findLeadByWaId } from '../../../lib/distributor-store';
 import { pool } from '../../../lib/db';
 import { nextStatus, type StatusChange } from '../../../lib/conversation-status';
@@ -73,6 +73,7 @@ export const POST: APIRoute = async ({ request }) => {
   // Se responde 200 de inmediato y el trabajo sigue aparte. Meta reintenta si el webhook tarda, y
   // un reintento con el modelo a medio pensar significa dos respuestas al proveedor y doble gasto.
   void handleMessages(messages);
+  void handleAttachments(extractInboundAttachments(payload));
 
   return new Response('EVENT_RECEIVED', { status: 200 });
 };
@@ -100,6 +101,17 @@ type InboundMessage = ReturnType<typeof extractInboundMessages>[number];
 async function handleMessages(messages: InboundMessage[]) {
   for (const message of messages) {
     await serialize(message.from, () => handleMessage(message));
+  }
+}
+
+async function handleAttachments(attachments: ReturnType<typeof extractInboundAttachments>) {
+  for (const attachment of pool ? attachments : []) {
+    try {
+      const lead = await findLeadByWaId(attachment.from);
+      if (lead) await noteDistributorAttachment(lead, attachment.messageId);
+    } catch (error) {
+      console.error('no se pudo anotar el adjunto de un distribuidor', error instanceof Error ? error.message : error);
+    }
   }
 }
 

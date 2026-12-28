@@ -1,5 +1,9 @@
 import { defineMiddleware } from 'astro:middleware';
 import { hasValidServiceToken } from './lib/api-auth';
+import { startEmailFallbackTimer } from './lib/distributor-email';
+
+// El chequeo de salud del despliegue carga este módulo: desde ahí corre el respaldo por correo.
+startEmailFallbackTimer();
 
 // El webhook de WhatsApp lo llama Meta, no un operador: con Basic Auth delante, la verificación
 // recibiría 401 y Meta nunca guardaría la URL. Lo que lo protege es la firma HMAC del cuerpo,
