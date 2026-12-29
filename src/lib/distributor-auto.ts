@@ -22,7 +22,7 @@ const STRONG = [
   /(mensaje|respuesta) automatic[oa]|asistente virtual|soy un bot/,
 ];
 /** Solo se le dice a un cliente que llega: es su bienvenida aunque nombre su catálogo o pida datos. */
-const TO_CUSTOMER = /\b(en un momento|en breve|pronto|en unos minutos)\b.{0,30}\b(seras?|sera|seran)\s+atendid[oa]s?\b|\bmientras (te|le|les) atendemos\b|\b(envia|deja|indica|regala|escribe)(nos)?\s+(tu|su)\s+nombre\b|\bagregar(te|le|lo|la)? a (nuestros )?contactos\b/;
+const TO_CUSTOMER = /\b(en un momento|en breve|pronto|en unos minutos)\b.{0,30}\b(seras?|sera|seran)\s+atendid[oa]s?\b|\bmientras (te|le|les) atendemos\b|\b(envia|deja|indica|regala|escribe)nos\s+(tu|su)\s+nombre\b|\bagregar(te|le|lo|la)? a (nuestros )?contactos\b/;
 /** Una persona también las escribe: hacen falta dos señales. */
 const WEAK = [/bienvenid[oa]s? a\b/, /como (te |le |les )?(podemos|puedo) (ayudar|servir)/, /horario(s)? de atencion/];
 /** Lo que un contestador pregunta por sistema («¿en qué podemos ayudarte?»): no es una pregunta de verdad. */
@@ -72,7 +72,8 @@ export function detectAutoReply(text: string): AutoReply | null {
   const flat = plain.replace(/[*_~]/g, '').replace(/\s+/g, ' ');
   if (HUMAN.test(flat)) return null;
   const said = flat.replace(/(https?:\/\/|www\.|wa\.me\/)\S+/g, ' ').replace(OFFER, ' ');
-  if (TO_CUSTOMER.test(flat) && !said.includes('?')) return AWAY.test(flat) ? { kind: 'away' } : { kind: 'greeting' };
+  // Quien pide que no le escriban nunca es un contestador: la baja se mira frase a frase solo en personas.
+  if (TO_CUSTOMER.test(flat) && !said.includes('?') && !/\bno (me |nos )?(escrib|contact|mand|envi)/.test(flat)) return AWAY.test(flat) ? { kind: 'away' } : { kind: 'greeting' };
   if (ASKS.test(said)) return null;
   const strong = STRONG.filter(signal => signal.test(flat)).length;
   const weak = WEAK.filter(signal => signal.test(flat)).length;
