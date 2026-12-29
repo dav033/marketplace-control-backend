@@ -118,7 +118,9 @@ export function distributorTurn(lead: LeadProgress, text: string, closing = CLOS
   const plain = words(text);
   const later = opening && !text.includes('?') && plain.split(' ').length <= 6 && LATER.test(plain);
   const answer = later ? 'no' : parseYesNo(text) ?? (opening && !text.includes('?') ? leadingAnswer(text) : null);
-  const info = faq(text);
+  // Ante la presentación, un texto largo sin «?» que nombra precios o catálogo suele ser de un contestador.
+  const asked = !opening || text.replace(/(https?:\/\/|wa\.me\/)\S+/g, ' ').includes('?') || plain.split(' ').length <= 15;
+  const info = asked ? faq(text) : undefined;
   const silent: Turn = { status: lead.status, step: lead.step, retries: lead.retries, reply: null };
 
   // Ya está en manos de un asesor: no se le responde en automático, salvo que mande su correo.
