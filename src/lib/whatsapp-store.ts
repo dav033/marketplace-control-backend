@@ -155,16 +155,18 @@ export async function isSuppressed(waId: string): Promise<boolean> {
 }
 
 /** Quien pide que no le escribamos entra aquí, y `startOutreach` lo consulta antes de nada. */
-export async function suppress(waId: string, reason: string, source: string): Promise<void> {
+export async function suppress(waId: string, reason: string, source: string): Promise<boolean> {
   if (!pool) {
+    const added = !fallback().suppressed.has(waId);
     fallback().suppressed.add(waId);
-    return;
+    return added;
   }
-  await query(
+  const result = await query(
     `INSERT INTO marketplace.whatsapp_suppressions (wa_id, reason, source)
      VALUES ($1, $2, $3) ON CONFLICT (wa_id) DO NOTHING`,
     [waId, reason.slice(0, 300), source],
   );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /**

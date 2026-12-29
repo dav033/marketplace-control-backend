@@ -130,8 +130,11 @@ async function lookUpLead(waId: string) {
 async function handleAttachments(attachments: ReturnType<typeof extractInboundAttachments>) {
   for (const attachment of pool ? attachments : []) {
     try {
-      const lead = await findLeadByWaId(attachment.from);
-      if (lead) await noteDistributorAttachment(lead, attachment.messageId, attachment.reaction);
+      // En la misma cola que sus mensajes: dos fotos a la vez no piden dos veces que escriba.
+      await serialize(attachment.from, async () => {
+        const lead = await findLeadByWaId(attachment.from);
+        if (lead) await noteDistributorAttachment(lead, attachment.messageId, attachment.reaction);
+      });
     } catch (error) {
       console.error('no se pudo anotar el adjunto de un distribuidor', error instanceof Error ? error.message : error);
     }

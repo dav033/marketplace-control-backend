@@ -62,7 +62,7 @@ export function detectAutoReply(text: string): AutoReply | null {
   const plain = fold(text.trim());
   const answers = [parseYesNo(text), leadingAnswer(text)];
   if (REFUSAL.test(plain) || answers.includes('si')) return null;
-  if (/^[^a-z]*no\b/.test(plain) && UNAVAILABLE.test(plain) && !ASKS.test(plain)) return { kind: 'away' };
+  if (/^[^a-z]*((aun|todavia|ahora|por ahora|en este momento)\s+)?no\b/.test(plain) && UNAVAILABLE.test(plain) && !ASKS.test(plain)) return { kind: 'away' };
   if (answers.includes('no')) return null;
   if (plain.length < MIN_LENGTH) return null;
   const options = menu(plain);

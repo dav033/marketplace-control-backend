@@ -70,6 +70,16 @@ export async function markFormSent(leadId: string): Promise<void> {
   await query('UPDATE marketplace.distributor_leads SET form_sent_at = COALESCE(form_sent_at, now()), updated_at = now() WHERE lead_id = $1', [leadId]);
 }
 
+/** Se intentó mandar este cierre y nunca se confirmó que saliera. */
+export async function formPending(leadId: string, closing: string): Promise<boolean> {
+  const result = await query(
+    `SELECT 1 FROM marketplace.distributor_leads
+     WHERE lead_id = $1 AND form_sent_at IS NULL AND transcript @> jsonb_build_array(jsonb_build_object('from', 'us', 'text', $2::text))`,
+    [leadId, closing],
+  );
+  return result.rows.length > 0;
+}
+
 /** Marca a mano como «por contactar», para quien se habló fuera del panel. */
 export async function markToContact(wholesalerId: string): Promise<boolean> {
   // Si el número ya está en otra ficha del mismo negocio, esta se guarda sin él.

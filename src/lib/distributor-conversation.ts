@@ -1,9 +1,9 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
 import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
-import { CLOSING, OPT_OUT_BYE, TEXT_ONLY, closingMessage, distributorTurn } from './distributor-script';
+import { CLOSING, OPT_OUT_BYE, TEXT_ONLY, closingMessage, distributorTurn, refuses, MAX_REPLIES } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
-  applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
+  applyTurn, claimAutoReply, claimInbound, formPending, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
 } from './distributor-store';
 import { query } from './db';
 import { isOptOut } from './registration-chat';
@@ -15,8 +15,17 @@ const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
 
 const autoReplyEnabled = () => env('DISTRIBUTOR_AUTO_REPLY_ENABLED') === 'true';
 
-/** Bajas dichas de otra forma, además de las de `isOptOut`. */
-const NO_MORE_MESSAGES = /\b(no (quiero|queremos|deseo) (recibir )?(mas |más )?mensajes|no me (envien|envíen|manden) (mas |más )?mensajes)\b/i;
+/** Cortesías que rodean una baja sin cambiarla. */
+const COURTESY = /\b(hola|buen(as|os)( (dias|tardes|noches))?|por favor|porfavor|porfa|muchas gracias|gracias|les pido( que)?|les agradezco( que)?)\b/g;
+/** Pedir que no le contacten. Lo que sigue importa: «no quiero mensajes de voz» solo rechaza un formato. */
+const STOP_CONTACT = /\bno (me |nos )?(escriban|escribas|escriba|contacten|contactes|contacte|(manden|mandes|mande|envien|envies|envie) (mas )?(mensajes|informacion|publicidad|nada)|(quiero|queremos|deseo|deseamos) (recibir )?(mas )?(mensajes|publicidad))( mas)?( de (ustedes|sempertex)| a este numero| por aqui)?$/;
+
+/** La baja en esta captación: lo de `isOptOut` más las formas corteses y en plural. */
+function asksToStop(text: string): boolean {
+  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
+  return isOptOut(text) || isOptOut(plain) || STOP_CONTACT.test(plain);
+}
 
 /** Qué envíos automáticos hay tras la presentación. */
 export function distributorFollowUp(): DistributorFollowUp {
@@ -36,7 +45,7 @@ async function logThread(write: Promise<unknown>): Promise<void> {
 
 /** Responde a un contacto de distribución. Nunca pasa por el agente de registro de proveedores. */
 export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string; fromButton?: boolean }): Promise<void> {
-  const optOut = isOptOut(message.text) || NO_MORE_MESSAGES.test(message.text);
+  const optOut = asksToStop(message.text);
   // Un botón solo lo pulsa una persona.
   const auto = optOut || message.fromButton ? null : detectAutoReply(message.text);
   if (!(await claimInbound(lead.lead_id, message.messageId, message.text, Boolean(auto)))) return;
@@ -46,13 +55,19 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   // Un contestador no avanza el guion ni cuenta como respuesta. Con la respuesta a bots apagada se le
   // contesta como antes, por si el detector se equivocó y era una persona.
   if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto);
-  // Cerrado el guion, a un contestador no se le reenvía ni se le explica nada.
-  if (auto && lead.status === 'to_contact') return;
+  // Cerrado el guion, a un contestador no se le reenvía ni se le explica nada; a mitad, una ausencia no responde.
+  if (auto && (lead.status === 'to_contact' || (auto.kind === 'away' && lead.status === 'asking'))) return;
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
-  const turn = optOut
-    ? { status: 'declined' as const, step: lead.step, retries: 0, reply: OPT_OUT_BYE }
+  // Solo se despide a quien queda bloqueado ahora: una segunda «BAJA» no recibe otra respuesta.
+  const newlyOut = optOut && await suppress(lead.wa_id, message.text.slice(0, 200), 'whatsapp-inbound');
+  let turn = optOut
+    ? { status: 'declined' as const, step: lead.step, retries: 0, reply: newlyOut ? OPT_OUT_BYE : null }
     : distributorTurn(lead, message.text, closing);
-  if (optOut) await suppress(lead.wa_id, message.text.slice(0, 200), 'whatsapp-inbound');
+  // El cierre con el formulario no llegó a salir (falló el envío): sale con su siguiente mensaje.
+  if (!optOut && lead.status === 'to_contact' && lead.retries < MAX_REPLIES && closing !== CLOSING && !refuses(message.text)
+    && await formPending(lead.lead_id, closing)) {
+    turn = { ...turn, retries: lead.retries + 1, reply: closing };
+  }
 
   await applyTurn(lead.lead_id, turn);
   if (!turn.reply || !isWhatsappConfigured()) return;
@@ -86,8 +101,9 @@ export async function noteDistributorAttachment(lead: Lead, messageId: string, r
   if (!(await claimInbound(lead.lead_id, messageId, '[adjunto]'))) return;
   // Solo a mitad de las preguntas, donde esperan respuesta; una vez por pregunta, aunque manden varias fotos.
   const key = `${lead.lead_id}:${lead.step}`;
-  if (reaction || lead.status !== 'asking' || toldTextOnly.has(key) || !isWhatsappConfigured() || await isSuppressed(lead.wa_id)) return;
+  if (reaction || lead.status !== 'asking' || toldTextOnly.has(key) || !isWhatsappConfigured()) return;
   toldTextOnly.add(key);
+  if (await isSuppressed(lead.wa_id)) return;
   await sendText(lead.wa_id, TEXT_ONLY, { exact: true });
   await logThread(recordOutboundMessage(lead.wa_id, TEXT_ONLY));
 }

@@ -50,8 +50,10 @@ const YES = /^(si+|sip|sisi|claro|dale|ok|okay|correcto|afirmativo|continuar|lis
 const NO = /^(no|nop|negativo|(aun|todavia) no)(?![a-z])/;
 /** «Ahora no» ante la presentación es un no; en una pregunta puede ser la respuesta y se trata allí. */
 const LATER = /^((hola|buen(as|os)( (dias|tardes|noches))?) )?((por ahora|por el momento|de momento|ahora|ahorita) no|no (por ahora|por el momento|ahora|ahorita))(?![a-z])(?! (estamos|nos encontramos|podemos))/;
-/** A mitad de las preguntas, solo esto corta: un «no» a secas es la respuesta a la pregunta. */
-const REFUSES = /\b(no (me|nos) interesa|no (estoy|estamos) interesad[oa]s?|ya no (quiero|queremos|deseo))\b/;
+/** A mitad de las preguntas solo corta un desinterés en seguir: «no me interesa esa marca» responde la pregunta. */
+const REFUSES = /\b((no (me|nos) interesa|no (estoy|estamos) interesad[oa]s?)(?=$| gracias| ser distribuidor| continuar| seguir| participar| nada| la informacion| por ahora| ya)|ya no (quiero|queremos|deseo)(?=$| gracias| (continuar|seguir|participar|nada|informacion|la informacion|mas informacion|ser distribuidor)))/;
+/** Aclaraciones y reenvíos por paso: con un contestador no hay bucle. */
+export const MAX_REPLIES = 3;
 /** Saludos y muletillas: no son la respuesta a ninguna pregunta. */
 const FILLER = /^(hola|buenas|buenos dias|buenas (tardes|noches)|saludos|dime|digame|aja|epa)( (dime|digame|buenas|buenos dias))?$/;
 const EMAIL_ATTEMPT = /@|arroba|correo|mail|\.com\b|punto com|hotmail|yahoo|outlook/;
@@ -72,11 +74,20 @@ const FAQ: Array<[RegExp, string]> = [
 ];
 const faq = (text: string) => FAQ.find(([pattern]) => pattern.test(words(text)))?.[1];
 
-/** Pide el formulario o dice que no le abre; «ya lo llené» no lo pide. */
+/** Pide el formulario o dice que no le abre. Nombrar un enlace no basta: los contestadores lo hacen. */
 function asksForForm(text: string): boolean {
   const plain = words(text);
-  return /\b(link|enlace|formulario)\b/.test(plain) && !/\bya\b.*\b(llen|envi|complet|dilig|registr)/.test(plain);
+  if (/\b(nuestr[oa]s?|catalogo)\b/.test(plain) || /\bya\b.*\b(llen|envie|complet|dilig|registr)/.test(plain)) return false;
+  const form = '(link|enlace|formulario)';
+  return [
+    `^(y |hola )?(el |ese )?${form}( por favor)?$`,
+    `\\b(mandame|mandanos|manda|manden|mandeme|enviame|envianos|envia|envien|envieme|reenvia\\w*|pasame|pasanos|pasa|comparte\\w*|quiero|queremos|necesito|necesitamos|me (puede|pueden|puedes) \\w+|donde esta|cual es)\\b.{0,25}\\b${form}\\b`,
+    `\\b${form}\\b.{0,25}\\b(otra vez|de nuevo|no (me )?(abre|funciona|carga|sirve|llego))\\b`,
+    `\\bno (me )?(abre|funciona|carga|sirve|llego|ha llegado)\\b.{0,25}\\b${form}\\b`,
+  ].some(pattern => new RegExp(pattern).test(plain));
 }
+
+export const refuses = (text: string) => REFUSES.test(words(text));
 
 /** Solo respuestas cortas: la contestación automática de un negocio no cuenta como un sí. */
 export function parseYesNo(text: string): 'si' | 'no' | null {
@@ -109,8 +120,11 @@ export function distributorTurn(lead: LeadProgress, text: string, closing = CLOS
   // Ya está en manos de un asesor: no se le responde en automático, salvo que mande su correo.
   if (lead.status === 'to_contact') {
     const email = findEmail(text);
-    if (email) return { ...silent, reply: EMAIL_SAVED, answer: { field: 'email', value: email } };
-    return { ...silent, reply: asksForForm(text) ? closing : info ?? null };
+    // Sus preguntas aquí solo con «?»: un contestador nombra precios y catálogos sin preguntar nada.
+    const reply = email ? EMAIL_SAVED : asksForForm(text) ? closing : text.includes('?') ? info ?? null : null;
+    const capped = lead.retries >= MAX_REPLIES;
+    const turn: Turn = { ...silent, retries: reply && !capped ? lead.retries + 1 : lead.retries, reply: capped ? null : reply };
+    return email ? { ...turn, answer: { field: 'email', value: email } } : turn;
   }
 
   if (lead.status !== 'asking') {
@@ -127,16 +141,21 @@ export function distributorTurn(lead: LeadProgress, text: string, closing = CLOS
   const question = QUESTIONS[lead.step];
   const pending = question?.text ?? ASK_EMAIL;
   // Un saludo o una pregunta suya no son la respuesta: se atiende y se repite lo pendiente.
-  if (FILLER.test(plain)) return { ...silent, reply: pending };
+  // `retries` guarda las dos cuentas del paso: impar si ya se repreguntó, y de dos en dos las aclaraciones (con tope).
+  const clarify = (reply: string): Turn => lead.retries >> 1 < MAX_REPLIES ? { ...silent, retries: lead.retries + 2, reply } : silent;
+  const reasked = lead.retries % 2;
+  if (FILLER.test(plain)) return clarify(pending);
   if (!answer && !findEmail(text) && (info || text.trim().endsWith('?'))) {
-    return { ...silent, reply: `${info ?? 'Esa consulta se la responde un asesor.'}\n\n${pending}` };
+    return clarify(`${info ?? 'Esa consulta se la responde un asesor.'}\n\n${pending}`);
   }
   // Pasadas las preguntas queda el correo.
   if (!question) return emailTurn(lead, text, closing);
-  if (!answer && !lead.retries) return { ...silent, retries: 1, reply: `Para continuar, responda Sí o No, por favor.\n\n${question.text}` };
+  // «No, …» con explicación también es un no.
+  const no = !answer && !/\b(si|pero)\b/.test(plain) && leadingAnswer(text) === 'no' ? 'no' : null;
+  if (!answer && !no && !reasked) return { ...silent, retries: lead.retries + 1, reply: `Para continuar, responda Sí o No, por favor.\n\n${question.text}` };
 
   // A la segunda respuesta libre se guarda tal cual y se sigue: la lee el asesor.
-  const value = answer ?? text.trim().slice(0, 200);
+  const value = answer ?? no ?? text.trim().slice(0, 200);
   const next = QUESTIONS[lead.step + 1]?.text ?? ASK_EMAIL;
   return {
     status: 'asking',
@@ -154,6 +173,6 @@ function emailTurn(lead: LeadProgress, text: string, closing: string): Turn {
   if (email) return { ...done, answer: { field: 'email', value: email } };
   // Solo se insiste si intentó darlo o dijo que sí: «ahora no» o «no tengo» cierran con el enlace.
   const tried = parseYesNo(text) === 'si' || (EMAIL_ATTEMPT.test(fold(text)) && !/\bno (tengo|tenemos|uso|usamos|manejo)\b/.test(words(text)));
-  if (!lead.retries && tried) return { status: 'asking', step: lead.step, retries: 1, reply: parseYesNo(text) === 'si' && !EMAIL_ATTEMPT.test(fold(text)) ? '¿Nos escribe su correo electrónico, por favor?' : ASK_EMAIL_AGAIN };
+  if (!(lead.retries % 2) && tried) return { status: 'asking', step: lead.step, retries: lead.retries + 1, reply: parseYesNo(text) === 'si' && !EMAIL_ATTEMPT.test(fold(text)) ? '¿Nos escribe su correo electrónico, por favor?' : ASK_EMAIL_AGAIN };
   return done;
 }
