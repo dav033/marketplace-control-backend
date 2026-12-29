@@ -53,8 +53,9 @@ const invited: LeadProgress = { status: 'invited', step: 0, retries: 0 };
 assert.deepEqual([distributorTurn(invited, 'No, gracias').status, distributorTurn(invited, 'No, gracias').reply], ['declined', GOODBYE]);
 const asked = distributorTurn(invited, 'quien habla');
 assert.equal(asked.status, 'invited');
-// Ante un contestador automático no se insiste dos veces.
-assert.equal(distributorTurn(asked, 'quien habla').reply, null);
+// Ante un contestador automático no se insiste dos veces; sus preguntas sí se contestan, con tope.
+assert.equal(distributorTurn(asked, 'gracias por escribirnos').reply, null);
+assert.equal(distributorTurn({ ...asked, retries: 3 }, 'quien habla').reply, null);
 assert.equal(distributorTurn({ status: 'declined', step: 0, retries: 0 }, 'si').status, 'asking');
 
 // La base se simula más abajo: la URL tiene que existir antes de cargar `db.ts`.

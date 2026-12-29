@@ -1,6 +1,6 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
 import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
-import { CLOSING, GOODBYE, closingMessage, distributorTurn } from './distributor-script';
+import { CLOSING, OPT_OUT_BYE, TEXT_ONLY, closingMessage, distributorTurn } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
   applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
@@ -14,6 +14,9 @@ const env = (name: string) => import.meta.env?.[name as keyof ImportMetaEnv] ?? 
 const dailyLimit = () => Number(env('DISTRIBUTOR_DAILY_INVITE_LIMIT') || 30);
 
 const autoReplyEnabled = () => env('DISTRIBUTOR_AUTO_REPLY_ENABLED') === 'true';
+
+/** Bajas dichas de otra forma, además de las de `isOptOut`. */
+const NO_MORE_MESSAGES = /\b(no (quiero|queremos|deseo) (recibir )?(mas |más )?mensajes|no me (envien|envíen|manden) (mas |más )?mensajes)\b/i;
 
 /** Qué envíos automáticos hay tras la presentación. */
 export function distributorFollowUp(): DistributorFollowUp {
@@ -33,7 +36,7 @@ async function logThread(write: Promise<unknown>): Promise<void> {
 
 /** Responde a un contacto de distribución. Nunca pasa por el agente de registro de proveedores. */
 export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string; fromButton?: boolean }): Promise<void> {
-  const optOut = isOptOut(message.text);
+  const optOut = isOptOut(message.text) || NO_MORE_MESSAGES.test(message.text);
   // Un botón solo lo pulsa una persona.
   const auto = optOut || message.fromButton ? null : detectAutoReply(message.text);
   if (!(await claimInbound(lead.lead_id, message.messageId, message.text, Boolean(auto)))) return;
@@ -43,9 +46,11 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   // Un contestador no avanza el guion ni cuenta como respuesta. Con la respuesta a bots apagada se le
   // contesta como antes, por si el detector se equivocó y era una persona.
   if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto);
+  // Cerrado el guion, a un contestador no se le reenvía ni se le explica nada.
+  if (auto && lead.status === 'to_contact') return;
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
   const turn = optOut
-    ? { status: 'declined' as const, step: lead.step, retries: 0, reply: GOODBYE }
+    ? { status: 'declined' as const, step: lead.step, retries: 0, reply: OPT_OUT_BYE }
     : distributorTurn(lead, message.text, closing);
   if (optOut) await suppress(lead.wa_id, message.text.slice(0, 200), 'whatsapp-inbound');
 
@@ -77,9 +82,16 @@ async function answerAutoReply(lead: Lead, auto: AutoReply): Promise<void> {
 }
 
 /** Audio, foto y demás: el guion no los lee, pero los mandó alguien y ya no toca el correo. */
-export async function noteDistributorAttachment(lead: Lead, messageId: string): Promise<void> {
-  await claimInbound(lead.lead_id, messageId, '[adjunto]');
+export async function noteDistributorAttachment(lead: Lead, messageId: string, reaction = false): Promise<void> {
+  if (!(await claimInbound(lead.lead_id, messageId, '[adjunto]'))) return;
+  // Solo a mitad de las preguntas, donde esperan respuesta; una vez por pregunta, aunque manden varias fotos.
+  const key = `${lead.lead_id}:${lead.step}`;
+  if (reaction || lead.status !== 'asking' || toldTextOnly.has(key) || !isWhatsappConfigured() || await isSuppressed(lead.wa_id)) return;
+  toldTextOnly.add(key);
+  await sendText(lead.wa_id, TEXT_ONLY, { exact: true });
+  await logThread(recordOutboundMessage(lead.wa_id, TEXT_ONLY));
 }
+const toldTextOnly = new Set<string>();
 
 export type InviteItem = { id: string; business: string; phone?: string };
 export type InviteOutcome = { id: string; ok: boolean; error?: string };

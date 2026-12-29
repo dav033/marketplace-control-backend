@@ -131,7 +131,7 @@ async function handleAttachments(attachments: ReturnType<typeof extractInboundAt
   for (const attachment of pool ? attachments : []) {
     try {
       const lead = await findLeadByWaId(attachment.from);
-      if (lead) await noteDistributorAttachment(lead, attachment.messageId);
+      if (lead) await noteDistributorAttachment(lead, attachment.messageId, attachment.reaction);
     } catch (error) {
       console.error('no se pudo anotar el adjunto de un distribuidor', error instanceof Error ? error.message : error);
     }
