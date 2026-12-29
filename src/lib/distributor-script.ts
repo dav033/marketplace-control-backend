@@ -84,7 +84,7 @@ function asksForForm(text: string): boolean {
   // «Envíe el formulario con sus datos» es una instrucción de un contestador, no una petición a nosotros.
   const broken = new RegExp(`\\bno (me )?(abre|funciona|carga|sirve|llego|ha llegado|deja)\\b.{0,25}\\b${form}\\b|\\b${form}\\b.{0,25}\\bno (me )?(abre|funciona|carga|sirve|llego|deja)\\b`);
   if (broken.test(plain)) return true;
-  if (/\b(llen[ae]\w*|complet[ae]\w*|diligenci\w*|registr\w*|sus datos|tus datos)\b/.test(plain)) return false;
+  if (/\b(llena|llene|llenen|completa|complete|completen|diligencie|diligencien|registrate|registrese|sus datos|tus datos)\b/.test(plain)) return false;
   return [
     `^(y |hola )?(el |ese )?${form}( por favor)?$`,
     `^(y |hola )?(por favor )?(manda|manden|envia|envien|pasa|comparte)(me|nos)? (otra vez )?(el |ese )?${form}( otra vez| de nuevo| por favor)*$`,
