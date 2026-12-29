@@ -5,7 +5,8 @@
 
 import { leadingAnswer, parseYesNo } from './distributor-script.ts';
 
-export type AutoReply = { kind: 'greeting' | 'away' } | { kind: 'menu'; option?: string };
+/** `welcome`: reconocido solo por `TO_CUSTOMER`; en él la baja se sigue mirando frase a frase. */
+export type AutoReply = { kind: 'greeting' | 'away'; welcome?: true } | { kind: 'menu'; option?: string };
 
 /** Lo único que se le pide a un contestador, una sola vez. */
 export const ASK_PURCHASING = 'Hola, somos Sempertex. ¿Podrían comunicarnos con la persona encargada de compras o distribución?';
@@ -72,8 +73,7 @@ export function detectAutoReply(text: string): AutoReply | null {
   const flat = plain.replace(/[*_~]/g, '').replace(/\s+/g, ' ');
   if (HUMAN.test(flat)) return null;
   const said = flat.replace(/(https?:\/\/|www\.|wa\.me\/)\S+/g, ' ').replace(OFFER, ' ');
-  // Quien pide que no le escriban nunca es un contestador: la baja se mira frase a frase solo en personas.
-  if (TO_CUSTOMER.test(flat) && !said.includes('?') && !/\bno (me |nos )?(escrib|contact|mand|envi)/.test(flat)) return AWAY.test(flat) ? { kind: 'away' } : { kind: 'greeting' };
+    if (TO_CUSTOMER.test(flat) && !said.includes('?')) return { kind: AWAY.test(flat) ? 'away' : 'greeting', welcome: true };
   if (ASKS.test(said)) return null;
   const strong = STRONG.filter(signal => signal.test(flat)).length;
   const weak = WEAK.filter(signal => signal.test(flat)).length;
