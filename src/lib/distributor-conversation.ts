@@ -1,9 +1,9 @@
 import { INTRO_BODY, INTRO_TEMPLATE, manualBody } from './distributor-intro';
 import { ASK_PURCHASING, detectAutoReply, type AutoReply } from './distributor-auto';
-import { CLOSING, OPT_OUT_BYE, TEXT_ONLY, closingMessage, distributorTurn, refuses, MAX_REPLIES } from './distributor-script';
+import { CLOSING, OPT_OUT_BYE, TEXT_ONLY, closingMessage, distributorTurn, parseYesNo } from './distributor-script';
 import type { DistributorFollowUp, DistributorOutreach } from './contract';
 import {
-  applyTurn, claimAutoReply, claimInbound, formPending, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
+  applyTurn, claimAutoReply, claimInbound, invitationsInLastDay, markDeliveryUnknown, markFormSent, releaseInvitation, reserveInvitation, reserveTestInvitation, venezuelanMobile, type Lead,
 } from './distributor-store';
 import { query } from './db';
 import { isOptOut } from './registration-chat';
@@ -17,14 +17,16 @@ const autoReplyEnabled = () => env('DISTRIBUTOR_AUTO_REPLY_ENABLED') === 'true';
 
 /** Cortesías que rodean una baja sin cambiarla. */
 const COURTESY = /\b(hola|buen(as|os)( (dias|tardes|noches))?|por favor|porfavor|porfa|muchas gracias|gracias|les pido( que)?|les agradezco( que)?)\b/g;
-/** Pedir que no le contacten. Lo que sigue importa: «no quiero mensajes de voz» solo rechaza un formato. */
-const STOP_CONTACT = /\bno (me |nos )?(escriban|escribas|escriba|contacten|contactes|contacte|(manden|mandes|mande|envien|envies|envie) (mas )?(mensajes|informacion|publicidad|nada)|(quiero|queremos|deseo|deseamos) (recibir )?(mas )?(mensajes|publicidad))( mas)?( de (ustedes|sempertex)| a este numero| por aqui)?$/;
+/** La frase entera pide que no nos contacten; como mucho dice por dónde. Ni terceros ni formatos. */
+const STOP_CONTACT = /^(no )?no (me |nos )?(escriban|escribas|escriba|contacten|contactes|contacte|(manden|mandes|mande|envien|envies|envie) (mas )?(mensajes|informacion|publicidad|nada)|(quiero|queremos|deseo|deseamos) (recibir )?(mas )?(mensajes|publicidad))( mas)?( por (whatsapp|aqui|este (medio|numero|chat))| a este numero| de (ustedes|sempertex))?( mas)?$/;
 
-/** La baja en esta captación: lo de `isOptOut` más las formas corteses y en plural. */
+/** La baja en esta captación: lo de `isOptOut`, o una frase que solo pide no ser contactado. */
 function asksToStop(text: string): boolean {
-  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
-  return isOptOut(text) || isOptOut(plain) || STOP_CONTACT.test(plain);
+  return isOptOut(text) || text.split(/[.!?;\n]+/).some(sentence => {
+    const plain = sentence.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
+    return isOptOut(plain) || STOP_CONTACT.test(plain);
+  });
 }
 
 /** Qué envíos automáticos hay tras la presentación. */
@@ -47,7 +49,9 @@ async function logThread(write: Promise<unknown>): Promise<void> {
 export async function replyToDistributor(lead: Lead, message: { messageId: string; text: string; fromButton?: boolean }): Promise<void> {
   const optOut = asksToStop(message.text);
   // Un botón solo lo pulsa una persona.
-  const auto = optOut || message.fromButton ? null : detectAutoReply(message.text);
+  // En una pregunta, un sí o un no corto es la respuesta, aunque suene a aviso de ausencia.
+  const answering = lead.status === 'asking' && parseYesNo(message.text) !== null;
+  const auto = optOut || message.fromButton || answering ? null : detectAutoReply(message.text);
   if (!(await claimInbound(lead.lead_id, message.messageId, message.text, Boolean(auto)))) return;
   await logThread(isDuplicate(message.messageId, lead.wa_id, message.text));
 
@@ -55,24 +59,27 @@ export async function replyToDistributor(lead: Lead, message: { messageId: strin
   // Un contestador no avanza el guion ni cuenta como respuesta. Con la respuesta a bots apagada se le
   // contesta como antes, por si el detector se equivocó y era una persona.
   if (auto && (autoReplyEnabled() || lead.status === 'invited')) return answerAutoReply(lead, auto);
-  // Cerrado el guion, a un contestador no se le reenvía ni se le explica nada; a mitad, una ausencia no responde.
-  if (auto && (lead.status === 'to_contact' || (auto.kind === 'away' && lead.status === 'asking'))) return;
+  // Cerrado el guion, a un contestador no se le reenvía ni se le explica nada.
+  if (auto && lead.status === 'to_contact') return;
   const closing = closingMessage(env('DISTRIBUTOR_FORM_URL'));
   // Solo se despide a quien queda bloqueado ahora: una segunda «BAJA» no recibe otra respuesta.
   const newlyOut = optOut && await suppress(lead.wa_id, message.text.slice(0, 200), 'whatsapp-inbound');
-  let turn = optOut
+  const turn = optOut
     ? { status: 'declined' as const, step: lead.step, retries: 0, reply: newlyOut ? OPT_OUT_BYE : null }
     : distributorTurn(lead, message.text, closing);
-  // El cierre con el formulario no llegó a salir (falló el envío): sale con su siguiente mensaje.
-  if (!optOut && lead.status === 'to_contact' && lead.retries < MAX_REPLIES && closing !== CLOSING && !refuses(message.text)
-    && await formPending(lead.lead_id, closing)) {
-    turn = { ...turn, retries: lead.retries + 1, reply: closing };
-  }
 
   await applyTurn(lead.lead_id, turn);
   if (!turn.reply || !isWhatsappConfigured()) return;
   await markAsRead(message.messageId).catch(() => {});
-  await sendText(lead.wa_id, turn.reply, { exact: true });
+  // El cierre que seguro no salió se reintenta ya; si no se sabe, no se repite (pueden pedir el enlace).
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await sendText(lead.wa_id, turn.reply, { exact: true });
+      break;
+    } catch (error) {
+      if (turn.reply !== closing || attempt >= 3 || !definitelyNotSent(error)) throw error;
+    }
+  }
   // Solo cuando el enlace salió de verdad: `CLOSING` es el cierre sin formulario.
   if (turn.reply === closing && closing !== CLOSING) await logThread(markFormSent(lead.lead_id));
   await logThread(recordOutboundMessage(lead.wa_id, turn.reply));

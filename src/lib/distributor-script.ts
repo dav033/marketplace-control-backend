@@ -50,10 +50,12 @@ const YES = /^(si+|sip|sisi|claro|dale|ok|okay|correcto|afirmativo|continuar|lis
 const NO = /^(no|nop|negativo|(aun|todavia) no)(?![a-z])/;
 /** «Ahora no» ante la presentación es un no; en una pregunta puede ser la respuesta y se trata allí. */
 const LATER = /^((hola|buen(as|os)( (dias|tardes|noches))?) )?((por ahora|por el momento|de momento|ahora|ahorita) no|no (por ahora|por el momento|ahora|ahorita))(?![a-z])(?! (estamos|nos encontramos|podemos))/;
-/** A mitad de las preguntas solo corta un desinterés en seguir: «no me interesa esa marca» responde la pregunta. */
-const REFUSES = /\b((no (me|nos) interesa|no (estoy|estamos) interesad[oa]s?)(?=$| gracias| ser distribuidor| continuar| seguir| participar| nada| la informacion| por ahora| ya)|ya no (quiero|queremos|deseo)(?=$| gracias| (continuar|seguir|participar|nada|informacion|la informacion|mas informacion|ser distribuidor)))/;
+/** A mitad de las preguntas solo corta un mensaje que entero es no seguir; lo más largo responde la pregunta. */
+const REFUSES = /^((no|hola) )?(ya )?(no (me|nos) interesa|no (estoy|estamos) interesad[oa]s?|no (quiero|queremos|deseo) (continuar|seguir|participar))( (muchas )?gracias)?$/;
 /** Aclaraciones y reenvíos por paso: con un contestador no hay bucle. */
-export const MAX_REPLIES = 3;
+const MAX_REPLIES = 3;
+/** Pedir el formulario tiene más margen: las preguntas contestadas no deben dejarlo sin el enlace. */
+const MAX_FORM_REPLIES = 6;
 /** Saludos y muletillas: no son la respuesta a ninguna pregunta. */
 const FILLER = /^(hola|buenas|buenos dias|buenas (tardes|noches)|saludos|dime|digame|aja|epa)( (dime|digame|buenas|buenos dias))?$/;
 const EMAIL_ATTEMPT = /@|arroba|correo|mail|\.com\b|punto com|hotmail|yahoo|outlook/;
@@ -86,8 +88,6 @@ function asksForForm(text: string): boolean {
     `\\bno (me )?(abre|funciona|carga|sirve|llego|ha llegado)\\b.{0,25}\\b${form}\\b`,
   ].some(pattern => new RegExp(pattern).test(plain));
 }
-
-export const refuses = (text: string) => REFUSES.test(words(text));
 
 /** Solo respuestas cortas: la contestación automática de un negocio no cuenta como un sí. */
 export function parseYesNo(text: string): 'si' | 'no' | null {
@@ -122,7 +122,7 @@ export function distributorTurn(lead: LeadProgress, text: string, closing = CLOS
     const email = findEmail(text);
     // Sus preguntas aquí solo con «?»: un contestador nombra precios y catálogos sin preguntar nada.
     const reply = email ? EMAIL_SAVED : asksForForm(text) ? closing : text.includes('?') ? info ?? null : null;
-    const capped = lead.retries >= MAX_REPLIES;
+    const capped = lead.retries >= (reply === closing ? MAX_FORM_REPLIES : MAX_REPLIES);
     const turn: Turn = { ...silent, retries: reply && !capped ? lead.retries + 1 : lead.retries, reply: capped ? null : reply };
     return email ? { ...turn, answer: { field: 'email', value: email } } : turn;
   }
