@@ -81,11 +81,15 @@ function asksForForm(text: string): boolean {
   const plain = words(text);
   if (/\b(nuestr[oa]s?|catalogo)\b/.test(plain) || /\bya\b.*\b(llen|envie|complet|dilig|registr)/.test(plain)) return false;
   const form = '(link|enlace|formulario)';
+  // «Envíe el formulario con sus datos» es una instrucción de un contestador, no una petición a nosotros.
+  const broken = new RegExp(`\\bno (me )?(abre|funciona|carga|sirve|llego|ha llegado|deja)\\b.{0,25}\\b${form}\\b|\\b${form}\\b.{0,25}\\bno (me )?(abre|funciona|carga|sirve|llego|deja)\\b`);
+  if (broken.test(plain)) return true;
+  if (/\b(llen[ae]\w*|complet[ae]\w*|diligenci\w*|registr\w*|sus datos|tus datos)\b/.test(plain)) return false;
   return [
     `^(y |hola )?(el |ese )?${form}( por favor)?$`,
-    `\\b(mandame|mandanos|manda|manden|mandeme|enviame|envianos|envia|envien|envieme|reenvia\\w*|pasame|pasanos|pasa|comparte\\w*|quiero|queremos|necesito|necesitamos|me (puede|pueden|puedes) \\w+|donde esta|cual es)\\b.{0,25}\\b${form}\\b`,
-    `\\b${form}\\b.{0,25}\\b(otra vez|de nuevo|no (me )?(abre|funciona|carga|sirve|llego))\\b`,
-    `\\bno (me )?(abre|funciona|carga|sirve|llego|ha llegado)\\b.{0,25}\\b${form}\\b`,
+    `^(y |hola )?(por favor )?(manda|manden|envia|envien|pasa|comparte)(me|nos)? (otra vez )?(el |ese )?${form}( otra vez| de nuevo| por favor)*$`,
+    `\\b(mandame|mandanos|mandeme|enviame|envianos|envieme|reenvia\\w*|pasame|pasanos|quiero|queremos|necesito|necesitamos|me (puede|pueden|puedes) \\w+|donde esta|cual es)\\b.{0,25}\\b${form}\\b`,
+    `\\b${form}\\b.{0,25}\\b(otra vez|de nuevo)\\b`,
   ].some(pattern => new RegExp(pattern).test(plain));
 }
 

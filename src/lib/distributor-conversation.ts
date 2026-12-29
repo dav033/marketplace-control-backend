@@ -22,7 +22,10 @@ const STOP_CONTACT = /^(no )?no (me |nos )?(escriban|escribas|escriba|contacten|
 
 /** La baja en esta captación: lo de `isOptOut`, o una frase que solo pide no ser contactado. */
 function asksToStop(text: string): boolean {
-  return isOptOut(text) || text.split(/[.!?;\n]+/).some(sentence => {
+  if (isOptOut(text)) return true;
+  // Un menú o un contestador puede ofrecer «BAJA» como opción: ahí vale solo lo de `isOptOut`.
+  if (/\n|\d\s*[.)\-:]\s*\p{L}/u.test(text.trim()) || detectAutoReply(text)) return false;
+  return text.split(/[.!?;]+/).some(sentence => {
     const plain = sentence.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
     return isOptOut(plain) || STOP_CONTACT.test(plain);
